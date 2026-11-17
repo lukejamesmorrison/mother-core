@@ -181,7 +181,8 @@ namespace IngameScript
         /// <returns></returns>
         public bool HasBlockStateChanged(IMyTerminalBlock block, object previousState)
         {
-            if (!_stateSelectors.ContainsKey(block)) return false;
+            if (!_stateSelectors.ContainsKey(block))
+                return false;
 
             object currentState = _stateSelectors[block](block);
 

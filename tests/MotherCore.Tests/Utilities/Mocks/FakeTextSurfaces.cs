@@ -217,6 +217,11 @@ namespace MotherCore.Tests.Utilities.Mocks
             int length = text == null ? 0 : text.Length;
             return new Vector2(length * 10f * scale, 20f * scale);
         }
+
+        public Vector2 MeasureStringInPixels(string text, string font, float scale)
+        {
+            return MeasureStringInPixels(new StringBuilder(text), font, scale);
+        }
     }
 
     public class FakeTextPanel : FakeTerminalBlock, IMyTextPanel
@@ -443,6 +448,11 @@ namespace MotherCore.Tests.Utilities.Mocks
         }
 
         public Vector2 MeasureStringInPixels(StringBuilder text, string font, float scale)
+        {
+            return _surfaceDelegate.MeasureStringInPixels(text, font, scale);
+        }
+
+        public Vector2 MeasureStringInPixels(string text, string font, float scale)
         {
             return _surfaceDelegate.MeasureStringInPixels(text, font, scale);
         }

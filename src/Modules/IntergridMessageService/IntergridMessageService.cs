@@ -242,6 +242,7 @@ namespace IngameScript
 
             // register broadcast listener for construct channel
             IMyBroadcastListener ConstructBroadcastListener = Mother.IGC.RegisterBroadcastListener(CONSTRUCT_CHANNEL_TAG);
+
             ConstructBroadcastListener.SetMessageCallback();
             BroadcastListeners.Add(ConstructBroadcastListener);
 
