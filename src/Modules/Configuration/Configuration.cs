@@ -95,7 +95,10 @@ namespace IngameScript
         /// </summary>
         /// <param name="mother"></param>
         /// <exception cref="Exception"></exception>
-        public Configuration(Mother mother) : base(mother) { }
+        public Configuration(Mother mother) : base(mother)
+        {
+            //MotherConfigDefaults[$"{Literals.General}.{Literals.UpdateFrequency}"] = "10";
+        }
 
         /// <summary>
         /// Load the custom data from the programmable block into the MyIni object.
@@ -170,11 +173,26 @@ namespace IngameScript
             // Update Mother debug mode
             Mother.DebugMode = Get($"{Literals.General}.debug").ToLower() == "true";
 
+            // Update the script's run speed (1, 10 or 100)
+            ApplyUpdateFrequency();
+
             // Update Mother name from config if set, otherwise use grid name
             var configName = Get($"{Literals.General}.name");
             Mother.Name = !string.IsNullOrEmpty(configName)
                 ? Unquote(configName)
                 : Mother.CubeGrid.CustomName;
+        }
+
+        /// <summary>
+        /// Apply the general.updateFrequency setting (1, 10 or 100) to the runtime.
+        /// When unset, the frequency given to the Mother constructor is kept.
+        /// </summary>
+        void ApplyUpdateFrequency()
+        {
+            var f = Raw.Get(Literals.General, Literals.UpdateFrequency).ToInt32();
+
+            if (f > 0)
+                Mother.Runtime.UpdateFrequency = (UpdateFrequency)(1 << (int)Math.Log10(f));
         }
 
         /// <summary>

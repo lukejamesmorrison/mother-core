@@ -35,6 +35,7 @@ namespace IngameScript
             General = "general",
             CommandsSection = "commands",
             Hooks = "hooks",
-            Rules = "rules";
+            Rules = "rules",
+            UpdateFrequency = "updateFrequency";
     }
 }

@@ -1,9 +1,11 @@
 # Changelog - Mother Core
 
 ## [Unreleased]
+## [1.2.1] - XX Nov 2026
 
 ### Added
 
+- `[general] updateFrequency` in the Programmable Block's Custom Data sets how often the script runs: `1`, `10` or `100` (`Update1`, `Update10`, `Update100`). It is applied at boot and on every config reload, so it changes without a reboot. When it is not set, the frequency passed to the `Mother` constructor is kept (`Update10` by default). `Clock.TickSeconds` follows the active frequency. The setting is not written to new Custom Data.
 - Releases now include the build tools in `build/` (`MotherCore.targets`, `RemoveKeywords.ps1` and the `ScriptOptimizer` sources), so scripts built outside the Mother repo can shrink their packaged script the same way Mother OS, Mother GUI and MAPS do. Import `Core\build\MotherCore.targets` from the script's `.csproj`; see the README, "Build Tools". Needs the .NET SDK, and is skipped without failing the build if the optimizer cannot run.
 
 ## [1.2.0] - 4 Nov 2026

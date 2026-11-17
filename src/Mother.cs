@@ -104,10 +104,6 @@ namespace IngameScript
         /// </summary>
         public IMyGridProgramRuntimeInfo Runtime;
 
-     
-
-  
-
         /// <summary>
         /// The SafeZone is a bounding sphere around the grid. This is used for 
         /// flight planning to reduce the change of a collision.
