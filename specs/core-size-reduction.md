@@ -2,6 +2,12 @@
 
 Status (2026-10-25, branch `feature/conditional-logic`): this is the plan of record for script size. It replaces the cross-project plan that lived in `MotherOS/specs/script-size-reduction.md`. Script-specific leftovers stay in `MotherOS/specs/script-size-reduction.md` and `MotherGUI/specs/reduce-script-size.md`. `MotherCore/specs/v1.1-character-reduction.md` is historical (superseded by `BlockCommand<T>` and `BlockSet<T>`).
 
+### Progress update (2026-11-17)
+
+The [remaining-opportunities audit](character-reduction-audit-2026-11-16.md) tracks the newer, measured follow-up. Its **4A-C are implemented in the worktree**: shared block-configuration finishing logic, shared common indicators (C6 below), and a named internal condition-reader delegate. Release builds on 2026-11-16 saved 244 characters in MotherTest, OS and GUI, and 251 in MAPS; 235 targeted Core/consumer tests passed. In-game validation remains open.
+
+Last measured final counts: **OS 100,105; GUI 98,806; MAPS 96,549; MotherTest 59,260**. OS remained 105 characters over the limit. These are not new measurements on the update date. Older baselines and estimates below are retained as history; do not add their projected savings to completed work. Next low-complexity candidates are audit **4D (INI keys, C8 here)** and **4E (construct-owner lookup)**; neither has been implemented.
+
 ## Goal
 
 Remove at least 5,000 characters from Core. Core is compiled into every script (OS, GUI, MAPS) through `MotherCore.projitems`, so each Core character saved is saved three times. The extension scripts should gain roughly the same amount as a by-product.
@@ -75,10 +81,10 @@ Automatic, no source edits, helps all scripts. Replaced `StringHelper`. Implemen
 | C3 | String consolidation: duplicated literals (`"OriginName"` x7, `"almanac"` x8, `"Commands"` x6, `-----` separators) | **Shipped, measured 324 on Test** (the 600-1,000 estimate was too high: each constant reference still costs about 3 characters after minification, so a literal only pays back from about 3 uses) | Low | Wire format if protocol keys are renamed | Do not rename intergrid keys. Constants only. `Literals` in `Utilities\Literals.cs`. |
 | C4 | `RegisterModule<T>()` removing `public X(Mother m):base(m){}` and `new X(this)` | 500-1,100 | Medium | Field initializers that read `Mother` break | Core's 16 modules count in every script. Check each first. |
 | C5 | `Updated(name, text)` helper for `MessageFormatter.Format(BlockMessages.BlockUpdated, ...)` | 400-600 | Low | None | 97 `Format` calls across the trees. |
-| C6 | Merge the duplicated `ActivityMonitor` indicator in `Terminal.cs` and `DisplayModule.cs` | about 300 | Low | None | Was GUI item 1.7. |
+| C6 | Merge the duplicated `ActivityMonitor` indicator in `Terminal.cs` and `DisplayModule.cs` | **Done as audit 4B.** Included in the combined 4A-C savings; no isolated build delta. | Low | Caller-specific formatting and overrides | Shared four common fields; Terminal retains remote count, Display retains missing-Almanac tolerance. |
 | C7 | Expression-bodied members and single-statement braces in `ScriptOptimizer` | 300-500 | Medium | None | Do last. |
-| C8 | `Keys(ini, section)` helper | about 200 | Low | None | Re-measure after the alias pass. |
-| C9 | Audit `ConditionModule`, `BlockCatalogue`, `IntergridMessageService` and `CommandBus` for duplicate paths | unknown | Medium | Behaviour | Not analysed. The spec for conditions (`ConditionalLogicSpec.md`, "Architecture / Reuse") already lists tips: one parse path, one `Compare(op, a, b)` switch, table-driven registries. Check the implementation follows them, and scan for the 5.7k estimate being inflated by Tier 2 or Tier 3 properties that no script registers. |
+| C8 | `Keys(ini, section)` helper | 60-120, revised planning estimate | Low | Ordering and reentrancy | Pending as audit 4D; measure after aliasing. |
+| C9 | Audit `ConditionModule`, `BlockCatalogue`, `IntergridMessageService` and `CommandBus` for duplicate paths | No validated multi-thousand-character gain | Medium | Behaviour | Follow-up audit completed; 4A-C implemented. Owner lookup and mechanical traversal remain proposals (4E and 4G). See the linked audit for evidence and behavior constraints. |
 
 ### Does this reach 5k?
 
@@ -227,8 +233,8 @@ No per-tick cost. One extra delegate call per execution, against thousands of in
 - [ ] Phase 0: run MotherCore, MotherOS and GUI tests. Commit the staged optimizer work. Rebuild OS, GUI and MAPS in Release and record the real baseline here. In-game check on OS and GUI: boot, `help`, a stored-variable round trip (Serializer), an Almanac or intergrid ping (`is Dictionary<string,object>` checks), an `if/else` routine, and a GUI view. Add a CI step that fails when the optimizer reports a skipped pass.
 - [x] Phase 1: C2 for Core's commands. `purge` and `rename` converted last (`connector/lock` is no longer a Core command). `purge` now lists purged modules in the order almanac, storage, where it used to list storage first when both were named.
 - [ ] Phase 2: C1 call helpers. Done: automatic pass with the five-method allow-list (`CallHelperRewriter`), `StringHelper` removed (`ForEach` tried and reverted), in-game load confirmed 2026-10-25. Open: instruction count (needs the game), then any further widening one method at a time.
-- [ ] Phase 3: C3 (done, see the log), C5, C6.
-- [ ] Phase 4: C9 measurement review of ConditionModule, BlockCatalogue, IGMS, CommandBus.
+- [ ] Phase 3: C3 and C6 done; C5 remains a consumer-side candidate, with no Core uses found in the follow-up audit.
+- [x] Phase 4: C9 measurement review completed in the linked audit; 4A-C implemented and measured. Remaining proposals and in-game validation are tracked there.
 - [ ] Phase 5: C4, C7, C8 only if the 5k target is not met.
 
 After each phase, rebuild all three consumers, run MotherCore (436 tests at last count), MotherOS (285) and GUI tests, and add a row below.
@@ -249,3 +255,5 @@ After each phase, rebuild all three consumers, run MotherCore (436 tests at last
 | 2026-10-26 | **Latest baseline (user-supplied)**, after the name-range widening. OS is 100 below the row above, probably OS-side edits since | 96,676 | 97,548 | 95,386 | -1,480 OS, -2,153 GUI, -1,397 MAPS against the 2026-10-26 re-baseline. Test 58,612 |
 | 2026-10-26 | C3: `Literals` constants (header keys, `almanac`, `storage`, `waypoint`, config section names, `REQUEST::` and `RESPONSE::` prefixes, `SquareSimple`, `Monospace`, the 54-dash rule) replace 17 repeated literals at about 50 sites. `LogCommand` builds its line once. Test 58,288 (Release, MotherCore 706 tests pass). OS, GUI and MAPS not rebuilt yet | n/a | n/a | n/a | -324 Test (58,612 to 58,288) |
 | 2026-10-26 | C2: `purge` and `rename` converted to lambdas in `Mother.RegisterCoreCommands`; `PurgeCommand.cs` and `RenameCommand.cs` deleted. Test 57,797 (Release, MotherCore 710 tests pass). OS, GUI and MAPS not rebuilt yet | n/a | n/a | n/a | -491 Test (58,288 to 57,797) |
+| 2026-11-16 | Fresh Release baseline immediately before audit 4A-C. Test 59,504. Final decoded counts after all packaging passes. | 100,349 | 99,050 | 96,800 | Baseline for 4A-C only |
+| 2026-11-16 | Audit 4A-C: shared configuration tail, common indicators (C6), named condition reader. Test 59,260. All four builds succeeded without skipped optimizer passes; 235 targeted tests passed. In-game validation pending. | 100,105 | 98,806 | 96,549 | -244 Test/OS/GUI; -251 MAPS against preceding row |

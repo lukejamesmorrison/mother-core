@@ -404,17 +404,7 @@ namespace IngameScript
                 Mother.Print($"Config changed: {block.CustomName}", false);
             }
 
-            // if result is empty, set default configuration values
-            if (blockConfiguration.ToString() == "")
-                SetDefaultConfiguration(block, blockConfiguration);
-
-            // Load block tags
-            if (blockConfiguration.ContainsSection(SECTION_GENERAL))
-                LoadBlockTags(block, blockConfiguration);
-
-            // Load block hooks
-            if (blockConfiguration.ContainsSection(SECTION_HOOKS))
-                LoadBlockHooks(block, blockConfiguration);
+            ApplyBlockConfiguration(block, blockConfiguration);
         }
 
         /// <summary>
@@ -548,8 +538,8 @@ namespace IngameScript
                 {
                     // get names and remove quotes from block name
                     string[] keyParts = key.Name.Split('.');
-                    string blockName = keyParts[0].Trim('\"');
-                    string hookName = keyParts[1];
+                    string blockName = keyParts[0].Trim('\"'),
+                    hookName = keyParts[1];
 
                     foreach (var block in GetBlocksByName<IMyTerminalBlock>(blockName))
                     {
@@ -791,8 +781,11 @@ namespace IngameScript
             {
                 var b = mechanicalBlocksCache[i];
 
-                if (b.CubeGrid != null && b.CubeGrid.EntityId == id) return b.CubeGrid;
-                if (b.TopGrid != null && b.TopGrid.EntityId == id) return b.TopGrid;
+                if (b.CubeGrid != null && b.CubeGrid.EntityId == id) 
+                    return b.CubeGrid;
+
+                if (b.TopGrid != null && b.TopGrid.EntityId == id) 
+                    return b.TopGrid;
             }
 
             return null;
@@ -812,7 +805,12 @@ namespace IngameScript
 
             BlockConfigs[block] = ini;
 
-            if (ini.ToString().Length == 0)
+            ApplyBlockConfiguration(block, ini);
+        }
+
+        void ApplyBlockConfiguration(IMyTerminalBlock block, MyIni ini)
+        {
+            if (ini.ToString() == "")
                 SetDefaultConfiguration(block, ini);
 
             if (ini.ContainsSection(SECTION_GENERAL))
@@ -1007,10 +1005,12 @@ namespace IngameScript
         /// <param name="attachedGrid">The grid that was just attached via mechanical block.</param>
         public void OnMechanicalBlockAttached(IMyCubeGrid attachedGrid)
         {
-            if (attachedGrid == null || _constructRefreshPending) return;
+            if (attachedGrid == null || _constructRefreshPending) 
+                return;
 
             // If the attached grid is already part of the construct, nothing to do
-            if (ConstructGridIds.Contains(attachedGrid.EntityId)) return;
+            if (ConstructGridIds.Contains(attachedGrid.EntityId)) 
+                return;
 
             _constructRefreshPending = true;
             Clock.AddCoroutine(AttachGridsCoroutine(attachedGrid));
@@ -1022,9 +1022,11 @@ namespace IngameScript
         /// </summary>
         public void OnMechanicalBlockDetached()
         {
-            if (_constructRefreshPending) return;
+            if (_constructRefreshPending)
+                return;
 
             _constructRefreshPending = true;
+
             Clock.AddCoroutine(DetachGridsCoroutine());
         }
 
@@ -1070,7 +1072,8 @@ namespace IngameScript
                         foreach (long nid in neighbors)
                         {
                             // Stop crawling at grids already in construct
-                            if (ConstructGridIds.Contains(nid)) continue;
+                            if (ConstructGridIds.Contains(nid)) 
+                                continue;
 
                             var nGrid = TryGetGridFromId(nid);
                             if (nGrid != null && !visitedGrids.Contains(nid))
@@ -1169,7 +1172,9 @@ namespace IngameScript
                 yield return t;
 
             LoadBlockGroups();
+
             _constructRefreshPending = false;
+
             Emit<ConstructRefreshedEvent>();
 
             yield return 0;

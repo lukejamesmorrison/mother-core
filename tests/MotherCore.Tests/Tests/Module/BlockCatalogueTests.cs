@@ -4,6 +4,8 @@ using MotherCore.Tests.Utilities.Factories;
 using MotherCore.Tests.Utilities.Mocks;
 using NUnit.Framework;
 using Sandbox.ModAPI.Ingame;
+using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace MotherCore.Tests.Module
@@ -11,6 +13,113 @@ namespace MotherCore.Tests.Module
     [Category(TestCategories.LayerModule)]
     public class BlockCatalogueTests : TestBase
     {
+        class ConfigChangeObserver : BaseModule
+        {
+            readonly Action<IEvent, object> OnEvent;
+
+            public ConfigChangeObserver(Mother mother, Action<IEvent, object> onEvent) : base(mother)
+            {
+                OnEvent = onEvent;
+            }
+
+            public override void HandleEvent(IEvent e, object eventData) => OnEvent(e, eventData);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Configuration_Defaults_Tags_And_Hooks_Load_On_Refresh_And_Construct_Registration(bool refreshConstruct)
+        {
+            var door = TerminalBlockFactory.Create<IMyDoor>(
+                customName: "Hangar Door",
+                customData: refreshConstruct ? "" : "[general]\ntags=original");
+            var builder = ScriptFactory();
+
+            if (!refreshConstruct)
+                builder.WithBlock(door);
+
+            var script = builder.Boot();
+            var catalogue = script.Mother.GetModule<BlockCatalogue>();
+            var defaults = script.Mother.GetModule<Configuration>().BlockConfigDefaults;
+            defaults["general.tags"] = "default";
+            defaults["hooks.changed"] = "rename DefaultHook";
+            door.CustomData = "";
+
+            if (refreshConstruct)
+            {
+                script.WithBlock(door);
+                catalogue.RefreshConstruct();
+                script.Clock.RunToIdle(50);
+            }
+            else
+            {
+                for (int i = 0; i < 60 && door.CustomData == ""; i++)
+                    script.Run();
+            }
+
+            Assert.That(door.CustomData, Does.Contain("tags=default"));
+            Assert.That(catalogue.GetBlockConfiguration(door).Get("hooks", "changed").ToString(),
+                Is.EqualTo("rename DefaultHook"));
+            Assert.That(catalogue.GetBlocksByName<IMyDoor>("#default"), Is.EqualTo(new[] { door }));
+
+            catalogue.RunHook(door, "changed");
+            script.RunToIdle();
+
+            Assert.That(script.Mother.Name, Is.EqualTo("DefaultHook"));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Config_Refresh_Stores_Ini_Then_Emits_Events_Before_Loading_Tags_And_Hooks(bool programmableBlock)
+        {
+            var door = TerminalBlockFactory.Create<IMyDoor>(customName: "Hangar Door");
+            var script = ScriptFactory().OnNetwork().WithBlock(door).Boot();
+            var catalogue = script.Mother.GetModule<BlockCatalogue>();
+            IMyTerminalBlock block = door;
+
+            if (programmableBlock)
+                block = script.Mother.ProgrammableBlock;
+
+            var events = new List<Type>();
+            var storedTags = new List<string>();
+            var tagsLoaded = new List<bool>();
+            var observer = new ConfigChangeObserver(script.Mother, (e, data) =>
+            {
+                if (!ReferenceEquals(data, block))
+                    return;
+
+                events.Add(e.GetType());
+                storedTags.Add(catalogue.BlockConfigs[block].Get("general", "tags").ToString());
+                tagsLoaded.Add(catalogue.GetBlocksByName<IMyTerminalBlock>("#updated").Contains(block));
+            });
+            var bus = script.Mother.GetModule<EventBus>();
+
+            bus.Subscribe<BlockConfigChangedEvent>(observer);
+            bus.Subscribe<SystemConfigChangedEvent>(observer);
+            script.ClearEventEmissions();
+
+            block.CustomData = new CustomDataComposer()
+                .With("general", "tags", "updated")
+                .With("hooks", "changed", "rename UpdatedHook")
+                .Build();
+
+            for (int i = 0; i < 60 && events.Count == 0; i++)
+                script.Run();
+
+            Assert.That(events, Is.EqualTo(programmableBlock
+                ? new[] { typeof(BlockConfigChangedEvent), typeof(SystemConfigChangedEvent) }
+                : new[] { typeof(BlockConfigChangedEvent) }));
+            Assert.That(storedTags, Is.All.EqualTo("updated"));
+            Assert.That(tagsLoaded, Is.All.False);
+            Assert.That(catalogue.GetBlocksByName<IMyTerminalBlock>("#updated"), Contains.Item(block));
+            Assert.That(script.Mother.GetModule<Log>().Records,
+                Has.Some.Contains("Config changed: " + block.CustomName));
+
+            catalogue.RunHook(block, "changed");
+            script.RunToIdle();
+
+            Assert.That(script.Mother.Name, Is.EqualTo("UpdatedHook"));
+        }
+
         [Test]
         public void RegisterBlockForStateMonitoring_Detects_A_Changed_State_On_Run()
         {
@@ -443,6 +552,3 @@ namespace MotherCore.Tests.Module
         }
     }
 }
-
-
-

@@ -11,6 +11,32 @@ namespace MotherCore.Tests.Module
     [Category(TestCategories.LayerModule)]
     public class DisplayModuleTests : TestBase
     {
+        class CustomIndicatorTerminal : Terminal
+        {
+            public CustomIndicatorTerminal(Mother mother) : base(mother) { }
+
+            public override string GetIndicators() => "custom terminal indicators";
+        }
+
+        [Test]
+        public void Indicators_Tolerate_A_Missing_Almanac_And_Do_Not_Use_Terminal_Overrides()
+        {
+            var script = ScriptFactory().WithMother().Boot();
+            var mother = script.Mother;
+            var display = mother.GetModule<DisplayModule>();
+
+            mother.GetModule<Clock>().Halt();
+            mother.GetModule<ActivityMonitor>().ActiveBlocks.Clear();
+
+            mother.AutopilotEngaged = false;
+
+            mother.AllModules.Remove(mother.GetModuleName<Almanac>());
+            mother.AllModules[mother.GetModuleName<Terminal>()] = new CustomIndicatorTerminal(mother);
+
+            Assert.That(mother.GetModule<Terminal>().GetIndicators(), Is.EqualTo("custom terminal indicators"));
+            Assert.That(display.GetIndicators(), Is.EqualTo(new string(' ', 15) + "0"));
+        }
+
         [Test]
         public void LoadTextSurfaces_Registers_Text_Panel_And_Text_Surface_Provider_Surfaces_By_View_Name()
         {

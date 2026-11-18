@@ -8,6 +8,11 @@ using VRage.Game.ModAPI.Ingame.Utilities;
 namespace IngameScript
 {
     /// <summary>
+    /// Numeric condition reader, kept top-level so packaged collection aliases can reference it.
+    /// </summary>
+    public delegate double ConditionReader(IMyTerminalBlock block);
+
+    /// <summary>
     /// Evaluates conditions of the form "target predicate" or
     /// "target property operator value". One condition grammar serves two
     /// bindings: polled "when" rules loaded from [rules], and the inline "if"
@@ -26,7 +31,7 @@ namespace IngameScript
         /// </summary>
         class Term
         {
-            public List<Func<IMyTerminalBlock, double>> Read;
+            public List<ConditionReader> Read;
             public Func<double, double, bool> Cmp;
             public bool Any, Ratio;
 
@@ -108,7 +113,7 @@ namespace IngameScript
         /// property. A selector returns NaN for blocks that are not of its type,
         /// and those blocks are skipped. The first selector that answers wins.
         /// </summary>
-        readonly Dictionary<string, List<Func<IMyTerminalBlock, double>>> Props = new Dictionary<string, List<Func<IMyTerminalBlock, double>>>();
+        readonly Dictionary<string, List<ConditionReader>> Props = new Dictionary<string, List<ConditionReader>>();
 
         /// <summary>
         /// The property and block type pairs already registered, so a module that
@@ -301,10 +306,10 @@ namespace IngameScript
             if (!Registered.Add(key + typeof(T)))
                 return false;
 
-            List<Func<IMyTerminalBlock, double>> readers;
+            List<ConditionReader> readers;
 
             if (!Props.TryGetValue(key, out readers))
-                Props[key] = readers = new List<Func<IMyTerminalBlock, double>>();
+                Props[key] = readers = new List<ConditionReader>();
 
             readers.Add(b =>
             {

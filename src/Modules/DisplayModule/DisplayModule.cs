@@ -142,28 +142,11 @@ namespace IngameScript
 
         /// <summary>
         /// Get the indicators for the display. This is used to show the status of 
-        /// various systems like the Activity Monitor and Almanac. 
-        /// 
-        /// THIS SHOULD BE REFACTORED AND DELEGATED TO MODULES. THIS SHOULD NOT LIVE IN THIS FILE.
+        /// various systems like the Activity Monitor and Almanac.
         /// </summary>
         /// <returns></returns>
         public string GetIndicators()
-        {
-            string activityMonitorIndicator = Mother.GetModule<ActivityMonitor>().ActiveBlocks.Count() > 0 ? "M" : "   ",
-                //activeRequests = Mother.GetModule<IntergridMessageService>().activeRequests.Count() > 0 ? "C" : "    ",
-                almanacCount = $"{Mother.GetModule<Almanac>()?.Records.Count() ?? 0}",
-                autopilotIndication = Mother.AutopilotEngaged ? "A" : "   ",
-                waitQueueIndicator = Clock.QueuedTaskCount > 0 ? "W" : "   ";
-
-            return String.Join(
-                "  ",
-                waitQueueIndicator,
-                autopilotIndication,
-                //activeRequests,
-                activityMonitorIndicator,
-                almanacCount
-            );
-        }
+            => GetCoreIndicators(Clock, Mother.GetModule<Almanac>()?.Records.Count ?? 0);
 
         /// <summary>
         /// Get a text surfaces by block name and surface index

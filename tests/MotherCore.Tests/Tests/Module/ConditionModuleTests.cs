@@ -483,6 +483,37 @@ namespace MotherCore.Tests.Tests.Module
         }
 
         [Test]
+        public void Property_Readers_Keep_Func_Registration_And_Skip_Unsupported_And_NaN_Readers()
+        {
+            var battery = Battery("Bat", 0.1);
+            var script = Boot(new RecordingCommand(), Data(), battery);
+            var module = script.Mother.GetModule<ConditionModule>();
+
+            Func<IMyBatteryBlock, double> read = b => 2;
+
+            bool laterReaderCalled = false;
+
+            module.RegisterProperty<IMyLightingBlock>("probe", b => 99);
+            module.RegisterProperty<IMyTerminalBlock>("probe", b => double.NaN);
+
+            Assert.That(module.RegisterProperty("probe", read), Is.True);
+            Assert.That(module.RegisterProperty<IMyBatteryBlock>("probe", b => 99), Is.False);
+
+            module.RegisterProperty<FakeBatteryBlock>("probe", b =>
+            {
+                laterReaderCalled = true;
+                return 99;
+            });
+
+            string error;
+            bool result = module.Evaluate(new TerminalCommand("if \"Bat\" probe == 2"), out error);
+
+            Assert.That(error, Is.Null);
+            Assert.That(result, Is.True);
+            Assert.That(laterReaderCalled, Is.False);
+        }
+
+        [Test]
         public void Modules_Add_Rows_To_The_Same_Predicate_And_Properties_For_Their_Own_Blocks()
         {
             var rec = new RecordingCommand();

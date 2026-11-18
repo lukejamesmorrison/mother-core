@@ -11,5 +11,19 @@
         /// </summary>
         /// <param name="mother"></param>
         public BaseCoreModule(Mother mother) : base(mother) { }
+
+        /// <summary>
+        /// Gets the core indicators for the module, including queued task count, 
+        /// autopilot engagement status, active blocks count, and almanac count.
+        /// </summary>
+        /// <param name="clock"></param>
+        /// <param name="almanacCount"></param>
+        /// <returns></returns>
+        protected string GetCoreIndicators(Clock clock, int almanacCount)
+            => string.Join("  ",
+                clock.QueuedTaskCount > 0 ? "W" : "   ",
+                Mother.AutopilotEngaged ? "A" : "   ",
+                Mother.GetModule<ActivityMonitor>().ActiveBlocks.Count > 0 ? "M" : "   ",
+                $"{almanacCount}");
     }
 }

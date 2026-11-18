@@ -136,22 +136,8 @@ namespace IngameScript
         {
             int remoteScriptCount = Mother.GetModule<CommandBus>().ConstructCommands.Count;
 
-            string activityMonitorIndicator = Mother.GetModule<ActivityMonitor>().ActiveBlocks.Count() > 0 ? "M" : "   ",
-                //activeRequests = Mother.GetModule<IntergridMessageService>().activeRequests.Count() > 0 ? "C" : "    ",
-                almanacCount = $"{Mother.GetModule<Almanac>().Records.Count()}",
-                autopilotIndication = Mother.AutopilotEngaged ? "A" : "   ",
-                waitQueueIndicator = Mother.GetModule<Clock>().QueuedTaskCount > 0 ? "W" : "   ",
-                remoteIndicator = remoteScriptCount > 0 ? $"R{remoteScriptCount}" : "   ";
-
-            return String.Join(
-                "  ",
-                waitQueueIndicator,
-                autopilotIndication,
-                //activeRequests,
-                activityMonitorIndicator,
-                almanacCount,
-                remoteIndicator
-            );
+            return GetCoreIndicators(Mother.GetModule<Clock>(), Mother.GetModule<Almanac>().Records.Count)
+                + "  " + (remoteScriptCount > 0 ? $"R{remoteScriptCount}" : "   ");
         }
 
         /// <summary>
