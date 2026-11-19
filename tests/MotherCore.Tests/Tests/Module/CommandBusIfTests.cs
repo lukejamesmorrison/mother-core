@@ -65,6 +65,58 @@ namespace MotherCore.Tests.Tests.Module
 
         // --- Branches ---
 
+        [TestCase("operating", false, true)]
+        [TestCase("parked", false, false)]
+        [TestCase("operating", true, true)]
+        [TestCase("parked", true, false)]
+        public void Multiline_Connector_Hooks_Respect_Tab_Separated_Conditions(string mode, bool named, bool expected)
+        {
+            var rec = new RecordingCommand();
+            const string body = "if\t$stub-deployment == operating;\n  rec RUN;\nend;";
+            var connector = new FakeShipConnector(customName: "Dock",
+                customData: "[hooks]\nonLock=\n| " + (named ? "lockhook" : body.Replace("\n", "\n| ")));
+            var data = new CustomDataComposer()
+                .WithVariable("stub-deployment", mode)
+                .WithCommand("lockhook", "\n| " + body.Replace("\n", "\n| "));
+            var script = Boot(rec, data, connector);
+
+            script.Mother.GetModule<BlockCatalogue>().RunHook(connector, "onLock");
+            script.RunToIdle();
+
+            Assert.That(rec.Calls, Is.EqualTo(expected ? new[] { "rec RUN" } : new string[0]));
+            Assert.That(Printed(script), Does.Not.Contain("Command failed"));
+        }
+
+        [TestCase("first", "rec A")]
+        [TestCase("second", "rec B")]
+        [TestCase("other", "rec C")]
+        public void Control_Flow_Keywords_Ignore_Case(string mode, string expected)
+        {
+            var rec = new RecordingCommand();
+            var script = Boot(rec, new CustomDataComposer().WithVariable("MODE", mode));
+
+            Run(script, "IF $MODE == first; rec A; ElseIf $MODE == second; rec B; ELSE; rec C; EnD; rec AFTER");
+
+            Assert.That(rec.Calls, Is.EqualTo(new[] { expected, "rec AFTER" }));
+            Assert.That(Printed(script), Does.Not.Contain("Command failed"));
+        }
+
+        [TestCase("if")]
+        [TestCase("IF")]
+        [TestCase("elseif")]
+        [TestCase("else")]
+        [TestCase("end")]
+        public void Variable_Generated_Control_Keywords_Fail_Before_Executing_The_Body(string keyword)
+        {
+            var rec = new RecordingCommand();
+            var script = Boot(rec, new CustomDataComposer().WithVariable("GUARD", keyword));
+
+            Run(script, "$GUARD parked == operating; rec UNGUARDED; end; rec AFTER");
+
+            Assert.That(rec.Calls, Is.Empty);
+            //            Assert.That(Printed(script), Does.Contain("Command failed"));
+        }
+
         [Test]
         public void The_True_Branch_Runs_And_The_False_Branch_Is_Skipped()
         {

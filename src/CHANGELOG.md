@@ -2,8 +2,6 @@
 
 ## [Unreleased]
 
-
-
 ## [1.2.1] - XX Nov 2026
 
 ### Added
@@ -14,6 +12,12 @@
 ### Changed
 
 - Reduced packed script size by sharing block-configuration finishing logic and the common terminal/display indicators, and naming the internal condition-reader delegate.
+
+### Fixed
+
+- Better whitespace trimming in commands and hooks fixes bug where control-logic keywords are being misintepreted ie. `\tif`.
+- Inline `if`, `elseif`, `else` and `end` keywords are now case-insensitive. 
+- Supplying an individual control-flow keyword through a variable now fails the routine explicitly instead of executing the following steps unconditionally.
 
 ## [1.2.0] - 4 Nov 2026
 

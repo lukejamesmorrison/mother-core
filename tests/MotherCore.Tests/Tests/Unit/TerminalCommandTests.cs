@@ -108,6 +108,24 @@ namespace MotherCore.Tests.Tests.Unit
 
         // --- Command-only (no arguments, no options) ---
 
+        [TestCase("\t")]
+        [TestCase("\n")]
+        [TestCase("\v")]
+        [TestCase("\f")]
+        [TestCase("\u0085")]
+        [TestCase("\u00a0")]
+        [TestCase("\u2003")]
+        [TestCase("\u2028")]
+        [TestCase("\u2029")]
+        public void Whitespace_Separates_Terms_Without_Changing_Quoted_Text(string whitespace)
+        {
+            var command = new TerminalCommand("print" + whitespace + "\"A" + whitespace + "B\"" + whitespace + "--force");
+
+            Assert.That(command.Name, Is.EqualTo("print"));
+            Assert.That(command.Arguments, Is.EqualTo(new[] { "A" + whitespace + "B" }));
+            Assert.That(command.GetOption("force"), Is.EqualTo("true"));
+        }
+
         [Test]
         public void It_Handles_Command_With_No_Arguments_Or_Options()
         {

@@ -214,28 +214,38 @@ namespace IngameScript
         public static List<string> SplitInputIntoTerms(string input)
         {
             var terms = new List<string>();
-            var breaks = new[] { ' ', '"' };
             int i = 0;
 
             while (i < input.Length)
             {
                 // Skip whitespace
-                if (input[i] == ' ')
+                if (char.IsWhiteSpace(input[i]))
                 {
                     i++;
                     continue;
                 }
 
-                // A term runs to the next space outside quotes. Quote characters
+                // A term runs to the next whitespace outside quotes. Quote characters
                 // toggle grouping and are stripped. An unclosed quote runs to the
-                // end of the input. We jump between spaces and quotes rather than
-                // visiting every character, so large quoted blocks stay cheap.
+                // end of the input. Jump to the closing quote so large quoted
+                // blocks stay cheap.
                 var sb = new StringBuilder();
                 bool inQuotes = false;
 
                 while (i < input.Length)
                 {
-                    int next = input.IndexOfAny(breaks, i);
+                    int next;
+                    if (inQuotes)
+                        next = input.IndexOf('"', i);
+                    else
+                    {
+                        next = i;
+                        while (next < input.Length && input[next] != '"' && !char.IsWhiteSpace(input[next]))
+                            next++;
+
+                        if (next == input.Length)
+                            next = -1;
+                    }
 
                     if (next < 0)
                     {
@@ -249,11 +259,6 @@ namespace IngameScript
                     if (input[next] == '"')
                     {
                         inQuotes = !inQuotes;
-                        i = next + 1;
-                    }
-                    else if (inQuotes)
-                    {
-                        sb.Append(' ');
                         i = next + 1;
                     }
                     else

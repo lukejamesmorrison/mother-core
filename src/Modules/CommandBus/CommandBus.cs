@@ -388,12 +388,12 @@ namespace IngameScript
 
             foreach (var command in commands)
             {
-                string name = command.Name;
+                string name = IfKeyword(command);
 
-                if (name == "if" || name == "elseif" || name == "else" || name == "end")
+                if (name != null)
                 {
                     Func<string> poll;
-                    string error = RunIfStep(command, state, floor, resolve, out poll);
+                    string error = RunIfStep(command, name, state, floor, resolve, out poll);
 
                     // A condition that needs another script's answer pauses the routine, not the script
                     while (error == null && poll != null)
@@ -428,6 +428,13 @@ namespace IngameScript
             state.Ifs.RemoveRange(floor, state.Ifs.Count - floor);
         }
 
+        static string IfKeyword(TerminalCommand command)
+        {
+            string name = command.Name.ToLowerInvariant();
+
+            return name == "if" || name == "elseif" || name == "else" || name == "end" ? name : null;
+        }
+
         /// <summary>
         /// Handles an if, else or end step.
         /// </summary>
@@ -437,11 +444,10 @@ namespace IngameScript
         /// <param name="resolve">Whether the step still needs variable resolution.</param>
         /// <param name="poll">Set when the condition waits for a reply from another script. Poll it until it has the result, then call ApplyIf.</param>
         /// <returns>Why the step failed, or null.</returns>
-        string RunIfStep(TerminalCommand command, RoutineState state, int floor, bool resolve, out Func<string> poll)
+        string RunIfStep(TerminalCommand command, string name, RoutineState state, int floor, bool resolve, out Func<string> poll)
         {
             var ifs = state.Ifs;
             int top = ifs.Count - 1;
-            string name = command.Name;
             poll = null;
 
             if (name == "if")
@@ -453,20 +459,25 @@ namespace IngameScript
                     return null;
                 }
             }
+            
             else if (top < floor)
                 return name + " without if";
+
             else if (name == "end")
             {
                 ifs.RemoveAt(top);
                 return null;
             }
+
             else if ((ifs[top] & 4) != 0)
                 return name + " after else";
+
             else if (name == "else")
             {
                 ifs[top] = (ifs[top] & 2) == 0 ? 5 : 6;
                 return null;
             }
+
             else if ((ifs[top] & 2) != 0)
             {
                 // A branch already ran, or the parent is skipped: elseif is not evaluated
@@ -557,6 +568,12 @@ namespace IngameScript
                     foreach (double wait in RunBody(body, state, false))
                         yield return wait;
 
+                    yield break;
+                }
+
+                if (IfKeyword(command) != null)
+                {
+                    Fail(state, command, "Keywords cannot be a variable");
                     yield break;
                 }
             }
@@ -828,7 +845,8 @@ namespace IngameScript
         /// <param name="commands">List of command names available on that script.</param>
         public void RegisterRemoteCommands(long scriptId, List<string> commands)
         {
-            if (scriptId == Mother.Id) return;
+            if (scriptId == Mother.Id) 
+                return;
             
             var normalCommands = new HashSet<string>();
             var importantCommands = new HashSet<string>();
