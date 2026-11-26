@@ -19,7 +19,9 @@ namespace IngameScript
     {
         readonly BaseModule Module;
         readonly string Prefix;
-        readonly Dictionary<object, List<KeyValuePair<Func<object, bool>, Action<T>>>> States = new Dictionary<object, List<KeyValuePair<Func<object, bool>, Action<T>>>>();
+        // Per state, the declared rules chained in declaration order. Given the block and its previous
+        // state, runs the first rule whose test passes and returns whether one did.
+        readonly Dictionary<object, Func<T, object, bool>> States = new Dictionary<object, Func<T, object, bool>>();
 
         /// <summary>
         /// Constructor.
@@ -137,20 +139,25 @@ namespace IngameScript
         /// <returns>This set, for chaining.</returns>
         public BlockSet<T> On<E>(object state, string hook = null, Action<T> also = null, Func<object, bool> when = null) where E : IEvent, new()
         {
-            List<KeyValuePair<Func<object, bool>, Action<T>>> rules;
+            Func<T, object, bool> earlier;
+            States.TryGetValue(state, out earlier);
 
-            if (!States.TryGetValue(state, out rules))
-                States[state] = rules = new List<KeyValuePair<Func<object, bool>, Action<T>>>();
-
-            rules.Add(new KeyValuePair<Func<object, bool>, Action<T>>(when, block =>
+            States[state] = (block, previous) =>
             {
+                if (earlier != null && earlier(block, previous))
+                    return true;
+
+                if (when != null && !when(previous))
+                    return false;
+
                 Module.Emit<E>(block);
 
                 if (hook != "")
                     Module.GetModule<BlockCatalogue>().RunHook(block, hook ?? "on" + state);
 
                 also?.Invoke(block);
-            }));
+                return true;
+            };
 
             return this;
         }
@@ -162,22 +169,14 @@ namespace IngameScript
         /// <param name="state"></param>
         void Dispatch(T block, object state)
         {
-            List<KeyValuePair<Func<object, bool>, Action<T>>> rules;
+            Func<T, object, bool> rules;
 
             if (state == null || !States.TryGetValue(state, out rules))
                 return;
 
             object previous;
             Module.PreviousStates.TryGetValue(block.EntityId, out previous);
-
-            foreach (var rule in rules)
-            {
-                if (rule.Key == null || rule.Key(previous))
-                {
-                    rule.Value(block);
-                    return;
-                }
-            }
+            rules(block, previous);
         }
     }
 }

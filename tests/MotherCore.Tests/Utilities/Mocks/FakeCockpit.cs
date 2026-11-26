@@ -93,18 +93,24 @@ namespace MotherCore.Tests.Utilities.Mocks
 
         public bool UseGenericLcd { get; set; } = true;
 
+        public MyShipMass ShipMass { get; set; }
+
+        public MyShipVelocities ShipVelocities { get; set; }
+
         /// <summary>
         /// Returns a synthetic ship mass payload.
         /// </summary>
         public MyShipMass CalculateShipMass()
         {
-            return default(MyShipMass);
+            return ShipMass;
         }
 
         public Vector3D GetArtificialGravity()
         {
-            return Vector3D.Zero;
+            return ArtificialGravity;
         }
+
+        public Vector3D ArtificialGravity { get; set; } = Vector3D.Zero;
 
         public Vector3D GetNaturalGravity()
         {
@@ -123,7 +129,7 @@ namespace MotherCore.Tests.Utilities.Mocks
 
         public MyShipVelocities GetShipVelocities()
         {
-            return default(MyShipVelocities);
+            return ShipVelocities;
         }
 
         /// <summary>

@@ -46,18 +46,8 @@ namespace IngameScript
         /// </summary>
         public double Value { get; private set; }
 
-        /// <summary>
-        /// The time step used for the PID calculations. This is based on ticks.
-        /// Update1 => 1/60
-        /// Update10 => 1/6
-        /// Update100 => 1/0.6
-        /// </summary>
-        double TimeStep = 1 / 6;
-
-        /// <summary>
-        /// The inverse of the time step used for the PID calculations.
-        /// </summary>
-        double InverseTimeStep = 6;
+        double TimeStep = 1d / 60d;
+        double GainScale = 1d;
 
         /// <summary>
         /// The sum of all errors (Integral term) used to prevent integral windup.
@@ -95,6 +85,25 @@ namespace IngameScript
         /// <exception cref="InvalidOperationException"></exception>
         public double Control(double error)
         {
+            return Control(error, TimeStep);
+        }
+
+        /// <summary>
+        /// Calculates the PID output using a time step in seconds.
+        /// </summary>
+        public double Control(double error, double timeStep)
+        {
+            if (timeStep <= 0 || double.IsNaN(timeStep) || double.IsInfinity(timeStep))
+                return Value;
+
+            if (double.IsNaN(error) || double.IsInfinity(error))
+            {
+                Reset();
+                return Value;
+            }
+
+            TimeStep = timeStep;
+
             if (FirstRun)
             {
                 FirstRun = false;
@@ -107,15 +116,11 @@ namespace IngameScript
             ErrorSum += error * TimeStep;
             ErrorSum = MathHelper.Clamp(ErrorSum, -integralLimit, integralLimit);
 
-            // Calculate the derivative term, ensuring InverseTimeStep is set
-            if (InverseTimeStep == 0)
-                throw new InvalidOperationException("Inverse time step cannot be zero.");
-
-            double errorDerivative = (error - LastError) * InverseTimeStep;
+            double errorDerivative = (error - LastError) / TimeStep;
             LastError = error;
 
             // Calculate the PID output
-            Value = (Kp * error) + (Ki * ErrorSum) + (Kd * errorDerivative);
+            Value = ((Kp * error) + (Ki * ErrorSum) + (Kd * errorDerivative)) * GainScale;
 
             // Check for NaN or infinity and reset if found
             if (double.IsNaN(Value) || double.IsInfinity(Value))
@@ -125,20 +130,12 @@ namespace IngameScript
         }
 
         /// <summary>
-        /// Calculates the PID output based on the error value and time step.
+        /// Scales the complete output without resetting the controller state.
         /// </summary>
-        /// <param name="error"></param>
-        /// <param name="timeStep"></param>
-        /// <returns></returns>
-        public double Control(double error, double timeStep)
+        public void SetGainScale(double scale)
         {
-            if (timeStep != TimeStep)
-            {
-                TimeStep = timeStep;
-                InverseTimeStep = 1 / TimeStep;
-            }
-
-            return Control(error);
+            if (scale >= 0 && !double.IsNaN(scale) && !double.IsInfinity(scale))
+                GainScale = scale;
         }
 
         /// <summary>

@@ -44,6 +44,13 @@ Validation: **235 targeted NUnit tests passed** (190 Core, 31 OS, 7 GUI, 7 MAPS)
 
 The remainder of this report retains the original audit, estimates and isolated experiments for context; they are not the implemented deltas above.
 
+## Implementation follow-up: 2026-11-26
+
+- **Optimizer alias revert scope:** when a compile error traces to an explicitly typed variable, [AliasRewriter](../build/ScriptOptimizer/AliasRewriter.cs) now reverts only its declared type, keeping an aliased `new` initializer (`var` declarations still revert whole). Saved 114 characters each on MotherTest, OS and GUI, and 128 on MAPS (same source, old vs new optimizer).
+- **BlockSet state rules:** [BlockSet](../src/Modules/BlockSet.cs) stores one chained `Func<T,object,bool>` per state instead of a list of `KeyValuePair<Func<object,bool>,Action<T>>`, preserving first-match declaration order. Saved 209 (MotherTest), 182 (OS), 207 (GUI) and 207 (MAPS) characters.
+
+Final Release outputs after both: MotherTest 59,132, OS 98,582, GUI 99,455, MAPS 99,563. 776 Core and 17 optimizer tests passed. Neither change has been confirmed in game (the first in-game check may have run a stock build).
+
 ## Recommendation
 
 **Prefer removing duplicated operations over inventing more minifier machinery.** The current build already removes most easy type-name and keyword repetition. There are still worthwhile opportunities, but this review does not substantiate another low-complexity 5,000-character reduction.

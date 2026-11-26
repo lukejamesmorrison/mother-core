@@ -373,16 +373,17 @@ static class AliasRewriter
         return symbols.Where(s => s is not (INamedTypeSymbol or INamespaceSymbol));
     }
 
-    // Where a symbol's own type is written: a variable's whole declaration (type and initializer), a
-    // parameter, or a method's signature.
-    static IEnumerable<TextSpan> DeclarationRegions(ISymbol symbol)
+    // Where a symbol's own type is written: a variable's declared type (the whole declaration for "var",
+    // whose type comes from the initializer), a parameter, or a method's signature. An explicitly typed
+    // variable keeps an aliased initializer, since the alias still converts to the original type.
+    internal static IEnumerable<TextSpan> DeclarationRegions(ISymbol symbol)
     {
         foreach (var reference in symbol.DeclaringSyntaxReferences)
         {
             switch (reference.GetSyntax())
             {
                 case VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration }:
-                    yield return declaration.Span;
+                    yield return declaration.Type.IsVar ? declaration.Span : declaration.Type.Span;
                     break;
                 case ParameterSyntax parameter:
                     yield return parameter.Span;

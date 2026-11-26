@@ -37,6 +37,7 @@ namespace IngameScript
             BlockStopped = "Block stopped: {0}",
             BlockLocked = "Block locked: {0}",
             BlockUnlocked = "Block unlocked: {0}",
+            BlockDetached = "Block detached: {0}",
             BlockOpen = "Block open: {0}",
             BlockCharging = "Block charging: {0}",
             BlockDischarging = "Block discharging: {0}",
