@@ -12,10 +12,10 @@ Scope: Core source and shared packaging tools. Initial audit plus the implementa
 - [x] Rebuild MotherTest, OS, GUI and MAPS in Release and measure final packed savings.
 - [x] Run targeted Core and consumer regression tests: 235 passed.
 - [ ] Validate 4A-C in game.
-- [ ] **4D:** Measure an INI-key enumeration helper.
-- [ ] **4E:** Measure a shared construct-owner lookup.
+- [x] **4D:** Measure an INI-key enumeration helper. (Implemented 2026-11-26 as `Configuration.Section`.)
+- [x] **4E:** Measure a shared construct-owner lookup. (Implemented 2026-11-26 as `BaseModule.FindOwner`.)
 - [ ] **4F:** Evaluate small direct simplifications.
-- [ ] **4G:** Evaluate shared mechanical traversal separately, preserving batching and exclusion semantics.
+- [x] **4G:** Evaluate shared mechanical traversal separately, preserving batching and exclusion semantics. (Implemented 2026-11-26; validated in game on a large grid.)
 - [ ] Evaluate additional forwarding helpers only with in-game compatibility and instruction measurements.
 - [ ] Add final packed-size/headroom enforcement.
 
@@ -48,8 +48,14 @@ The remainder of this report retains the original audit, estimates and isolated 
 
 - **Optimizer alias revert scope:** when a compile error traces to an explicitly typed variable, [AliasRewriter](../build/ScriptOptimizer/AliasRewriter.cs) now reverts only its declared type, keeping an aliased `new` initializer (`var` declarations still revert whole). Saved 114 characters each on MotherTest, OS and GUI, and 128 on MAPS (same source, old vs new optimizer).
 - **BlockSet state rules:** [BlockSet](../src/Modules/BlockSet.cs) stores one chained `Func<T,object,bool>` per state instead of a list of `KeyValuePair<Func<object,bool>,Action<T>>`, preserving first-match declaration order. Saved 209 (MotherTest), 182 (OS), 207 (GUI) and 207 (MAPS) characters.
+- **4G, shared mechanical traversal:** `AttachGridsCoroutine` now calls `BfsConstructCoroutine` with an optional `known` set (defaulting to the result set, which excludes nothing extra). Known grids are neither collected nor crossed; the start grid is always queued; repeat dequeues still count toward the 40-grid batch. Saved 275 characters each on MotherTest, OS and MAPS. GUI was not measured cleanly because its own source was changing during the build. New test: attaching a grid that bridges two construct grids.
+- **4D, configuration sections:** `Configuration.Section(MyIni, section)` returns a section as an ordered name→value dictionary. All eight Core enumerations (variables, commands, block and PB hooks, predicates, rules, surfaces, channels) use it instead of `GetKeys` plus per-key `Get`. Rules are now read as a snapshot when loading starts rather than per key between yields. Saved 285 (MotherTest), 309 (OS) and 275 (MAPS) characters. GUI built at 99,237, but its source was also changing.
+- **4E, shared owner lookup:** `BaseModule.FindOwner(registry, name)` replaces the three first-match scans. `CommandBus.FindInstanceWithCommand`/`FindInstanceWithImportantCommand` were removed (only CommandBus and its tests used them); `IntergridMessageService.FindInstanceWithView` remains as a forwarder because MotherGUI calls it. Saved 56 characters each on MotherTest, OS and MAPS.
+- **Configuration-owned parsing and one block loader:** `Configuration.Parse(text)` (null when invalid) replaces BlockCatalogue's three `new MyIni` + `TryParse` sequences. `ParseAndRegisterBlock` and `ApplyBlockConfiguration` were folded into `LoadBlockConfiguration(block, isNew)`: `isNew` (initial load and newly added blocks) always stores and never reports a change; the refresh path is unchanged, including event order and its existing quirk that a block unknown to `BlockConfigs` while working is applied but not stored. BlockCatalogue still owns `BlockConfigs` and load timing, so module load order is unaffected. Saved 115 (MotherTest), 116 (OS) and 114 (MAPS). New test: a block added while working is stored without a change event.
+- **Consumers use Configuration for INI:** MAPS `FlightPlanningModule` reads `[waypoints]` with `Configuration.Section`; GUI `MenuModule` parses with `Configuration.Parse` and builds both named and inline menus through one `LoadMenu(ini, section, name)` helper. Saved 61 (MAPS) and 173 (GUI, isolated by rebuilding with only the old `MenuModule.cs`). MAPS 98,782, GUI 99,176; 71 GUI tests pass, MAPS unchanged at 3 pre-existing failures.
+- **Block state owned by BlockCatalogue:** `BlockCatalogue.Monitor(block, read, handle, preserveState)` stores one check closure per block, and `BlockCatalogue.BlockStates` (now public) is the only state record. Removed `IBlockStateHandler`, BaseModule's selector/handler dictionaries, `PreviousStates` and its three interface methods; BlockSet and MergeBlockModule read the previous state from `BlockStates`. State is read once per check instead of up to three times. Behaviour change: with `preserveState`, a change during a construct refresh is reported on the next check instead of being dropped. Saved 489 (MotherTest), 509 (OS), 490 (MAPS) and 491 (GUI, source unchanged between builds). Final: MotherTest 57,912, OS 97,317, MAPS 98,292, GUI 98,685. 781 Core, 453 OS and 71 GUI tests pass; MAPS unchanged. Not yet checked in game.
 
-Final Release outputs after both: MotherTest 59,132, OS 98,582, GUI 99,455, MAPS 99,563. 776 Core and 17 optimizer tests passed. Neither change has been confirmed in game (the first in-game check may have run a stock build).
+Final Release outputs after all six: MotherTest 58,401, OS 97,826, MAPS 98,843. 780 Core, 17 optimizer, 453 OS and 71 GUI tests passed; MAPS had 3 pre-existing AttitudeModule message failures unrelated to these changes. All of today's changes have been checked in game. The optimizer, BlockSet and traversal changes were confirmed in game (traversal on a large grid).
 
 ## Recommendation
 

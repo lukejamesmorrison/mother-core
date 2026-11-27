@@ -3,6 +3,7 @@ using MotherCore.Tests.Utilities;
 using MotherCore.Tests.Utilities.Factories;
 using NUnit.Framework;
 using Sandbox.ModAPI.Ingame;
+using System.Linq;
 
 namespace MotherCore.Tests.Integration
 {
@@ -118,6 +119,34 @@ namespace MotherCore.Tests.Integration
             Assert.That(catalogue.ConstructGridIds, Contains.Item(scoutGrid.EntityId));
             Assert.That(catalogue.ConstructGridIds, Does.Not.Contain(droneGrid.EntityId));
             Assert.That(catalogue.GetBlocksByName<IMyBatteryBlock>("Drone Battery"), Is.Empty);
+        }
+
+        [Test]
+        public void Attaching_A_Grid_That_Bridges_Two_Construct_Grids_Adds_Only_The_New_Grid()
+        {
+            var cargoGrid = GridFactory.Create("Cargo Pod");
+            var scoutGrid = GridFactory.Create("Scout Pod");
+            var scoutBattery = TerminalBlockFactory.Create<IMyBatteryBlock>(customName: "Scout Battery");
+
+            var script = ScriptFactory().WithMother().Boot();
+            var primaryGrid = script.PrimaryGrid;
+            script.ConnectGrids(primaryGrid, cargoGrid);
+            script.Boot();
+
+            var catalogue = script.Mother.GetModule<BlockCatalogue>();
+            var blocksBefore = catalogue.TerminalBlocks.Count;
+
+            script.WithBlock(scoutBattery, scoutGrid);
+            script.ConnectGrids(cargoGrid, scoutGrid);
+            script.ConnectGrids(scoutGrid, primaryGrid);
+
+            catalogue.OnMechanicalBlockAttached(scoutGrid);
+            script.RunToIdle();
+
+            Assert.That(catalogue.ConstructGridIds, Is.EquivalentTo(new[] { primaryGrid.EntityId, cargoGrid.EntityId, scoutGrid.EntityId }));
+            Assert.That(catalogue.GetBlocksByName<IMyBatteryBlock>("Scout Battery"), Has.Count.EqualTo(1));
+            Assert.That(catalogue.TerminalBlocks.Select(b => b.EntityId), Is.Unique);
+            Assert.That(catalogue.TerminalBlocks.Count, Is.GreaterThan(blocksBefore));
         }
     }
 }

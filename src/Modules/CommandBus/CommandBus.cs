@@ -191,10 +191,10 @@ namespace IngameScript
             
             // Check if another construct instance owns this command (important commands first)
             var terminalCommand = new TerminalCommand(commandStr);
-            long targetScriptId = FindInstanceWithImportantCommand(terminalCommand.Name);
+            long targetScriptId = FindOwner(ImportantConstructCommands, terminalCommand.Name);
 
             if (targetScriptId == 0)
-                targetScriptId = FindInstanceWithCommand(terminalCommand.Name);
+                targetScriptId = FindOwner(ConstructCommands, terminalCommand.Name);
             
             if (targetScriptId != 0)
             {
@@ -700,7 +700,7 @@ namespace IngameScript
 
             // Check if an important command exists on the construct (unless force local)
             // If so, don't resolve locally - let ExecutePrimitiveCommand delegate to construct
-            if (!command.IsForceLocal && FindInstanceWithImportantCommand(command.Name) != 0)
+            if (!command.IsForceLocal && FindOwner(ImportantConstructCommands, command.Name) != 0)
                 return null;
 
             // Standard config commands (check both with and without ! prefix)
@@ -734,7 +734,7 @@ namespace IngameScript
             // Check for important commands on the construct first (unless force local)
             if (!command.IsForceLocal)
             {
-                long importantScriptId = FindInstanceWithImportantCommand(command.Name);
+                long importantScriptId = FindOwner(ImportantConstructCommands, command.Name);
                 if (importantScriptId != 0)
                 {
                     CountExecution(CommandExecutionOutcome.DelegatedToImportantConstruct, command.Name);
@@ -765,7 +765,7 @@ namespace IngameScript
             // Check if command exists on the construct (non-important) - skip if force local
             if (!command.IsForceLocal)
             {
-                long remoteScriptId = FindInstanceWithCommand(command.Name);
+                long remoteScriptId = FindOwner(ConstructCommands, command.Name);
                 if (remoteScriptId != 0)
                 {
                     CountExecution(CommandExecutionOutcome.DelegatedToConstruct, command.Name);
@@ -862,37 +862,6 @@ namespace IngameScript
             
             ConstructCommands[scriptId] = normalCommands;
             ImportantConstructCommands[scriptId] = importantCommands;
-        }
-
-        /// <summary>
-        /// Finds the script that has a specific command (non-important).
-        /// Returns 0 if not found.
-        /// </summary>
-        /// <param name="commandName"></param>
-        /// <returns></returns>
-        public long FindInstanceWithCommand(string commandName)
-        {
-            foreach (var entry in ConstructCommands)
-            {
-                if (entry.Value.Contains(commandName))
-                    return entry.Key;
-            }
-            return 0;
-        }
-
-        /// <summary>
-        /// Finds the script that has a specific important command (! prefixed).
-        /// Returns 0 if not found.
-        /// </summary>
-        /// <param name="commandName"></param>
-        /// <returns></returns>
-        public long FindInstanceWithImportantCommand(string commandName)
-        {
-            foreach (var entry in ImportantConstructCommands)
-                if (entry.Value.Contains(commandName))
-                    return entry.Key;
-
-            return 0;
         }
     }
 }

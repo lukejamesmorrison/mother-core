@@ -67,6 +67,24 @@ namespace MotherCore.Tests.Module
             Assert.That(script.Mother.Name, Is.EqualTo("DefaultHook"));
         }
 
+        [Test]
+        public void A_Block_Added_While_Working_Stores_Its_Configuration_Without_Reporting_A_Change()
+        {
+            var script = ScriptFactory().Boot();
+            var catalogue = script.Mother.GetModule<BlockCatalogue>();
+            var door = TerminalBlockFactory.Create<IMyDoor>(customName: "Cargo Door", customData: "[general]\ntags=cargo");
+
+            script.ClearEventEmissions();
+            script.WithBlock(door);
+            catalogue.RefreshConstruct();
+            script.Clock.RunToIdle(50);
+
+            Assert.That(catalogue.BlockConfigs.ContainsKey(door), Is.True);
+            Assert.That(catalogue.BlockConfigs[door].Get("general", "tags").ToString(), Is.EqualTo("cargo"));
+            Assert.That(catalogue.GetBlocksByName<IMyDoor>("#cargo"), Is.EqualTo(new[] { door }));
+            script.AssertEventEmitted<BlockConfigChangedEvent>(0);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void Config_Refresh_Stores_Ini_Then_Emits_Events_Before_Loading_Tags_And_Hooks(bool programmableBlock)
@@ -121,7 +139,7 @@ namespace MotherCore.Tests.Module
         }
 
         [Test]
-        public void RegisterBlockForStateMonitoring_Detects_A_Changed_State_On_Run()
+        public void Monitor_Reads_State_Once_Per_Check_And_Reports_A_Change_With_The_Previous_State()
         {
             var door = TerminalBlockFactory.Create<IMyDoor>();
             var script = ScriptFactory()
@@ -130,17 +148,43 @@ namespace MotherCore.Tests.Module
 
             var catalogue = script.Mother.GetModule<BlockCatalogue>();
             var state = DoorStatus.Open;
-            var handler = new MutableStateHandler(() => state);
+            var reads = 0;
+            var changes = new List<string>();
 
-            catalogue.RegisterBlockForStateMonitoring(door, handler);
+            catalogue.Monitor(door, b => { reads++; return state; },
+                (b, now) => changes.Add($"{catalogue.BlockStates[b.EntityId]}>{now}"));
+            reads = 0;
 
             catalogue.Run();
 
             state = DoorStatus.Closed;
 
             catalogue.Run();
+            catalogue.Run();
 
-            Assert.That(handler.ChangeCount, Is.EqualTo(1));
+            Assert.That(changes, Is.EqualTo(new[] { "Open>Closed" }));
+            Assert.That(reads, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void Monitor_With_Preserved_State_Reports_A_Change_Made_Before_Registering_Again()
+        {
+            var door = TerminalBlockFactory.Create<IMyDoor>();
+            var script = ScriptFactory()
+                .WithBlock(door)
+                .Boot();
+
+            var catalogue = script.Mother.GetModule<BlockCatalogue>();
+            var state = DoorStatus.Open;
+            var changes = new List<object>();
+            Action<IMyTerminalBlock, object> handle = (b, now) => changes.Add(now);
+
+            catalogue.Monitor(door, b => state, handle);
+            state = DoorStatus.Closed;
+            catalogue.Monitor(door, b => state, handle, preserveState: true);
+            catalogue.Run();
+
+            Assert.That(changes, Is.EqualTo(new object[] { DoorStatus.Closed }));
         }
 
         [Test]

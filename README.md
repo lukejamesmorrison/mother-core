@@ -44,8 +44,13 @@ Space Engineer 🚀🇨🇦
 ## Build Tools
 Releases include a `build/` folder, installed to `Core/build` in your script project. It shrinks the packaged script after MDK builds it, so your script fits in the programmable block:
 
-- `MotherCore.targets` runs after `MdkPack`. It runs the optimizer, then removes `private` and `readonly` keywords from the script.
-- `ScriptOptimizer/` is the optimizer. It runs with `dotnet run`, so the .NET SDK must be installed. If it cannot run, the script is left as MDK packed it and the build still succeeds.
+- `MotherCore.targets` runs after `MdkPack`. It runs the optimizer, then removes `private` and `readonly` keywords, and `public` from top-level types, from the script.
+- `ScriptOptimizer/` is the optimizer. It runs with `dotnet run`, so the .NET SDK must be installed. If it cannot run, the script is left as MDK packed it and the build still succeeds. In order, it:
+  - uses `var` for local variables where it is shorter;
+  - replaces long collection types (`Dictionary<string,object>` and similar) with one-character subclasses;
+  - routes repeated calls (`string.IsNullOrEmpty`, `Substring`, `ContainsKey`, `TryGetValue`, `double.TryParse`) through one-character extension methods;
+  - drops `public` from members used only by their own type;
+  - removes line breaks.  
 - `RemoveKeywords.ps1` removes the keywords.
 
 Projects created with `mother new` import the targets already. To add them to an existing project, put this in your `.csproj` and run `mother install` (or copy the `build/` folder from the latest release into `Core/`):
@@ -55,6 +60,22 @@ Projects created with `mother new` import the targets already. To add them to an
 ```
 
 Set `<MotherCoreOptimize>false</MotherCoreOptimize>` or `<MotherCoreRemoveKeywords>false</MotherCoreRemoveKeywords>` in the project to skip a step. If your project has its own post-pack target that edits the script (such as `MinifyScriptFile`), keep it after this import so it receives the optimized script.
+
+The optimizer has its own tests in `build/ScriptOptimizer.Tests` (`dotnet test`).
+
+## Reading Configuration
+Read and parse INI configuration through the `Configuration` module rather than creating `MyIni` objects in your own modules:
+
+- `Configuration.Parse(text)` parses configuration text, such as a block's Custom Data. It returns `null` if the text is not valid.
+- `Configuration.Section(ini, "name")` returns a section's keys and values as a dictionary, in the order they appear. It is empty if the section is missing.
+- The Programmable Block's own configuration is `Mother.GetModule<Configuration>().Ini`. A block's parsed Custom Data is `BlockCatalogue.GetBlockConfiguration(block)`.
+
+```csharp
+foreach (var waypoint in Configuration.Section(Mother.GetModule<Configuration>().Ini, "waypoints"))
+    Load(waypoint.Key, waypoint.Value);
+```
+
+Besides keeping configuration in one place, this keeps the packaged script smaller than repeating the `GetKeys` loop in each module.
 
 ## Deploying a New Version
 Mother Core is released through GitHub. Pushing a version tag runs the [Build and Release workflow](.github/workflows/copy-to-dist.yaml), which publishes a GitHub Release. [Mother CLI](../MotherCLI/README.md) installs Core from the latest release.

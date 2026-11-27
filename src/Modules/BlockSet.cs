@@ -175,7 +175,11 @@ namespace IngameScript
                 return;
 
             object previous;
-            Module.PreviousStates.TryGetValue(block.EntityId, out previous);
+
+            Module.GetModule<BlockCatalogue>()
+                .BlockStates
+                .TryGetValue(block.EntityId, out previous);
+
             rules(block, previous);
         }
     }

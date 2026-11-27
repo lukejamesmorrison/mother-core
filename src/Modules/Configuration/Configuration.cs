@@ -67,6 +67,39 @@ namespace IngameScript
         public MyIni Raw => Ini;
 
         /// <summary>
+        /// Parse configuration text, ie. a block's Custom Data. Modules parse 
+        /// configuration through this rather than creating their own MyIni.
+        /// </summary>
+        /// <param name="text"></param>
+        /// <returns>The parsed configuration, or null if the text is not valid.</returns>
+        public static MyIni Parse(string text)
+        {
+            var ini = new MyIni();
+            return ini.TryParse(text) ? ini : null;
+        }
+
+        /// <summary>
+        /// Read a section of a configuration as name/value pairs, in their order in the 
+        /// configuration. Use this for the programmable block's configuration (<see cref="Ini"/>) 
+        /// and for blocks' Custom Data alike, rather than enumerating MyIni keys directly.
+        /// </summary>
+        /// <param name="ini">The parsed configuration.</param>
+        /// <param name="section">The section name.</param>
+        /// <returns>A new dictionary of key names to values. Empty if the section is missing.</returns>
+        public static Dictionary<string, string> Section(MyIni ini, string section)
+        {
+            var keys = new List<MyIniKey>();
+            var values = new Dictionary<string, string>();
+
+            ini.GetKeys(section, keys);
+
+            foreach (var key in keys)
+                values[key.Name] = ini.Get(key).ToString();
+
+            return values;
+        }
+
+        /// <summary>
         /// The maximum depth to which variable values that reference other variables
         /// are expanded.
         /// </summary>
@@ -272,15 +305,11 @@ namespace IngameScript
             var declared = new Dictionary<string, string>();
 
             Mother.ConfigVariables.Clear();
-            var sectionName = Literals.Variables;
 
-            List<MyIniKey> keys = new List<MyIniKey>();
-            Ini.GetKeys(sectionName, keys);
-
-            keys.ForEach(key =>
+            foreach (var entry in Section(Ini, Literals.Variables))
             {
-                string variableName = key.Name,
-                    variableValue = $"{Ini.Get(sectionName, variableName)}",
+                string variableName = entry.Key,
+                    variableValue = entry.Value,
                     current, before;
 
                 // Strip leading '$' from variable name if present
@@ -296,7 +325,7 @@ namespace IngameScript
                     variableValue = current;
 
                 Mother.ConfigVariables[variableName] = variableValue;
-            });
+            }
 
             Declared = declared;
             VariableIndex = null;
@@ -312,14 +341,11 @@ namespace IngameScript
         {
             // Clear existing commands before reloading
             Mother.ConfigCommands.Clear();
-            
-            List<MyIniKey> keys = new List<MyIniKey>();
-            Ini.GetKeys(Literals.Commands, keys);
 
-            keys.ForEach(key =>
+            foreach (var entry in Section(Ini, Literals.Commands))
             {
-                string commandName = key.Name,
-                commandValue = $"{Ini.Get(Literals.Commands, commandName)}"
+                string commandName = entry.Key,
+                commandValue = entry.Value
                     .Replace("\r", "")
                     .Replace("\n", " ")
                     .Trim();
@@ -334,7 +360,7 @@ namespace IngameScript
                 // {{param:$VAR}} defaults and $VAR references are resolved after
                 // command parameters have been applied.
                 Mother.ConfigCommands[commandName] = commandValue;
-            });
+            }
         }
 
         /// <summary>

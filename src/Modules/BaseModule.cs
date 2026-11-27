@@ -8,31 +8,12 @@ namespace IngameScript
     /// This class acts as a base for all Core Modules.  It exposes several capabilities 
     /// that are useful across multiple Core Modules, simplifying access.
     /// </summary>
-    public abstract class BaseModule : IModule, IBlockStateHandler
+    public abstract class BaseModule : IModule
     {
         /// <summary>
         /// The Mother instance.
         /// </summary>
         public Mother Mother;
-
-        /// <summary>
-        /// The list of selectors used to target a block's state. We use selectors 
-        /// as each block type has a different implementation of the state.
-        /// </summary>
-        private readonly Dictionary<IMyTerminalBlock, Func<IMyTerminalBlock, object>> _stateSelectors = new Dictionary<IMyTerminalBlock, Func<IMyTerminalBlock, object>>();
-
-        /// <summary>
-        /// The list of handlers used to handle a block's state. We use handlers as each 
-        /// block type has a different implementation of the state and therefore 
-        /// requires a different process for validating the state has changed.
-        /// </summary>
-        private readonly Dictionary<IMyTerminalBlock, Action<IMyTerminalBlock, object>> _stateHandlers = new Dictionary<IMyTerminalBlock, Action<IMyTerminalBlock, object>>();
-
-        /// <summary>
-        /// The list of previous states for each block. This is used to 
-        /// determine if a block's state has changed.
-        /// </summary>
-        public readonly Dictionary<long, object> PreviousStates = new Dictionary<long, object>();
 
         /// <summary>
         /// The list of commands for this module.
@@ -46,6 +27,22 @@ namespace IngameScript
         public BaseModule(Mother mother)
         {
             Mother = mother;
+        }
+
+        /// <summary>
+        /// Find the first script on the construct whose registered names include 
+        /// <paramref name="name"/>, ie. in <see cref="CommandBus.ConstructCommands"/>.
+        /// </summary>
+        /// <param name="scripts">Names registered by each script, keyed by script id.</param>
+        /// <param name="name"></param>
+        /// <returns>The script id, or 0 if none has the name.</returns>
+        public static long FindOwner(Dictionary<long, HashSet<string>> scripts, string name)
+        {
+            foreach (var entry in scripts)
+                if (entry.Value.Contains(name))
+                    return entry.Key;
+
+            return 0;
         }
 
         /// <summary>
@@ -134,17 +131,18 @@ namespace IngameScript
         
 
         /// <summary>
-        /// Register a block type for ongoing state monitoring.
+        /// Register a block type for ongoing state monitoring. BlockCatalogue records 
+        /// each block's state; a handler reads the previous state from 
+        /// <see cref="BlockCatalogue.BlockStates"/>.
         /// </summary>
         /// <typeparam name="T"></typeparam>
         /// <param name="stateSelector">Reads the current state from a block of type T.</param>
         /// <param name="stateHandler">Called when the state of a monitored block changes.</param>
         /// <param name="preserveState">
-        /// When <c>false</c> (default, used at boot), PreviousStates is always initialised to
+        /// When <c>false</c> (default, used at boot), the recorded state is always set to
         /// the block's current state. When <c>true</c> (used after a construct refresh), the
-        /// existing PreviousStates entry is kept for blocks already known by EntityId so that
-        /// in-flight transitions are not discarded. Always updates the block reference and
-        /// re-registers with BlockCatalogue regardless of this flag.
+        /// recorded state of a block already known by EntityId is kept, so a change during 
+        /// the refresh is reported on the next check. Always updates the block reference.
         /// </param>
         protected internal void RegisterBlockTypeForStateMonitoring<T>(
             Func<T, object> stateSelector,
@@ -155,60 +153,7 @@ namespace IngameScript
             BlockCatalogue blockCatalogue = Mother.GetModule<BlockCatalogue>();
 
             foreach (var block in blockCatalogue.GetBlocks<T>())
-            {
-                _stateSelectors[block] = (b) => stateSelector(b as T);
-                _stateHandlers[block] = stateHandler;
-                blockCatalogue.RegisterBlockForStateMonitoring(block, this);
-
-                if (!preserveState || !PreviousStates.ContainsKey(block.EntityId))
-                    PreviousStates[block.EntityId] = stateSelector(block);
-            }
-        }
-
-        /// <summary>
-        /// Get the current state of a block.
-        /// </summary>
-        /// <param name="block"></param>
-        /// <returns></returns>
-        public object GetBlockCurrentState(IMyTerminalBlock block)
-            => _stateSelectors.ContainsKey(block) ? _stateSelectors[block](block) : null;
-
-        /// <summary>
-        /// Compare the current state of a block with a previous state.
-        /// </summary>
-        /// <param name="block"></param>
-        /// <param name="previousState"></param>
-        /// <returns></returns>
-        public bool HasBlockStateChanged(IMyTerminalBlock block, object previousState)
-        {
-            if (!_stateSelectors.ContainsKey(block))
-                return false;
-
-            object currentState = _stateSelectors[block](block);
-
-            return previousState == null || !Equals(previousState, currentState);
-        }
-
-        /// <summary>
-        /// Handle a state change event and dispatch to handlers.
-        /// </summary>
-        /// <param name="block"></param>
-        public void OnBlockStateChanged(IMyTerminalBlock block)
-        {
-            if (!_stateSelectors.ContainsKey(block)) return;
-
-            long blockId = block.EntityId;
-            object currentState = _stateSelectors[block](block);
-
-            if (!PreviousStates.ContainsKey(blockId) || !Equals(PreviousStates[blockId], currentState))
-            {
-                // Call the appropriate state handler for this block type
-                if (_stateHandlers.ContainsKey(block))
-                    _stateHandlers[block](block, currentState);
-
-                // update the previous state after state change handled.
-                PreviousStates[blockId] = currentState;
-            }
+                blockCatalogue.Monitor(block, b => stateSelector(b as T), stateHandler, preserveState);
         }
 
         /// <summary>

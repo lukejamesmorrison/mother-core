@@ -97,9 +97,11 @@ namespace IngameScript
             if(Mother.DebugMode)
                 Mother.Print($"Merge block status changed:\n{mergeBlock.CustomName} : {status}", false);
 
-            var previousState = PreviousStates.ContainsKey(mergeBlock.EntityId)
-                ? PreviousStates[mergeBlock.EntityId] as MergeState?
-                : null;
+            object previous;
+
+            BlockCatalogue.BlockStates.TryGetValue(mergeBlock.EntityId, out previous);
+
+            var previousState = previous as MergeState?;
 
             if (status.HasValue)
             {
@@ -142,7 +144,7 @@ namespace IngameScript
             if (e is ConstructRefreshedEvent)
             {
                 // Register any merge blocks that arrived from the newly merged/attached grid.
-                // preserveState: true keeps existing PreviousStates so in-flight transitions
+                // preserveState: true keeps the recorded state so in-flight transitions
                 // (e.g. Locked recorded before the refresh) are not discarded.
                 Block<IMyShipMergeBlock>().Monitor(
                     mergeBlock => mergeBlock.State,

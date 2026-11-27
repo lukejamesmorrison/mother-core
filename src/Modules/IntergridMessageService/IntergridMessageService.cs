@@ -211,22 +211,7 @@ namespace IngameScript
         /// it will not be available for communication.
         /// </summary>
         void LoadChannels()
-        {
-            Channels.Clear();
-            var config = Mother.GetModule<Configuration>();
-
-            // channels are keys
-            var keys = new List<MyIniKey>();
-
-            config.Raw.GetKeys(Literals.Channels, keys);
-
-            keys.ForEach(key =>
-            {
-                var value = config.Raw.Get(key.Section, key.Name);
-                Channels[key.Name] = $"{value}";
-            });
-
-        }
+            => Channels = Configuration.Section(Mother.GetModule<Configuration>().Ini, Literals.Channels);
 
         /// <summary>
         /// Register the IGC listeners - unicast and broadcast.
@@ -883,13 +868,7 @@ namespace IngameScript
         /// <param name="viewName"></param>
         /// <returns></returns>
         public long FindInstanceWithView(string viewName)
-        {
-            foreach (var entry in ConstructViews)
-                if (entry.Value.Contains(viewName))
-                    return entry.Key;
-
-            return 0;
-        }
+            => FindOwner(ConstructViews, viewName);
 
         /// <summary>
         /// Ask the owner of a view to show it on, or release it from, a display.

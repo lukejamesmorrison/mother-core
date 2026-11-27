@@ -975,11 +975,8 @@ namespace IngameScript
         /// </summary>
         void LoadPredicates()
         {
-            var keys = new List<MyIniKey>();
-            Configuration.Ini.GetKeys("predicates", keys);
-
-            foreach (var key in keys)
-                Preds[key.Name.ToLower()] = $"{Configuration.Ini.Get("predicates", key.Name)}".Replace(" | ", "|");
+            foreach (var predicate in Configuration.Section(Configuration.Ini, "predicates"))
+                Preds[predicate.Key.ToLower()] = predicate.Value.Replace(" | ", "|");
         }
 
         /// <summary>
@@ -988,13 +985,10 @@ namespace IngameScript
         /// </summary>
         IEnumerable<double> Load(List<Rule> rules, MyIni ini, IMyTerminalBlock owner)
         {
-            var keys = new List<MyIniKey>();
-            ini.GetKeys("rules", keys);
-
-            foreach (var key in keys)
+            foreach (var entry in Configuration.Section(ini, Literals.Rules))
             {
-                var rule = new Rule { Name = (owner == null ? "" : owner.CustomName + " ") + key.Name };
-                string text = $"{ini.Get("rules", key.Name)}".Replace("\n", " "), error;
+                var rule = new Rule { Name = (owner == null ? "" : owner.CustomName + " ") + entry.Key };
+                string text = entry.Value.Replace("\n", " "), error;
 
                 if (owner != null)
                     text = BlockCatalogue.ReplaceThisKeywordWithBlockName(owner, text);

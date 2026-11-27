@@ -80,14 +80,17 @@ namespace IngameScript
         readonly Dictionary<IMyTerminalBlock, Dictionary<string, string>> BlockHooks = new Dictionary<IMyTerminalBlock, Dictionary<string, string>>();
 
         /// <summary>
-        /// Dictionary to store block states. This is used to track state changes for blocks.
+        /// The last known state of each monitored block, by entity id. This is the 
+        /// only record of block state: a handler reads the previous state here, 
+        /// because a block's entry is updated after its handler runs.
         /// </summary>
-        readonly Dictionary<long, object> BlockStates = new Dictionary<long, object>();
+        public readonly Dictionary<long, object> BlockStates = new Dictionary<long, object>();
 
         /// <summary>
-        /// Dictionary to store blocks to monitor and their corresponding state handlers.
+        /// Monitored blocks, each with the check that reads its state and runs its 
+        /// handler on a change. See <see cref="Monitor"/>.
         /// </summary>
-        readonly Dictionary<IMyTerminalBlock, IBlockStateHandler> BlocksToMonitor = new Dictionary<IMyTerminalBlock, IBlockStateHandler>();
+        readonly Dictionary<IMyTerminalBlock, Action<IMyTerminalBlock>> BlocksToMonitor = new Dictionary<IMyTerminalBlock, Action<IMyTerminalBlock>>();
 
         /// <summary>
         /// The current index for processing blocks in each program cycle.
@@ -236,20 +239,11 @@ namespace IngameScript
             for (int i = CurrentIndex; i < end; i++)
             {
                 var block = _monitoredBlocks[i];
-                IBlockStateHandler handler;
+                Action<IMyTerminalBlock> check;
 
                 // Skip if block is not registered
-                if (!BlocksToMonitor.TryGetValue(block, out handler)) continue;
-
-                object previousState = BlockStates.ContainsKey(block.EntityId) ? BlockStates[block.EntityId] : null;
-                object currentState = handler.GetBlockCurrentState(block);
-
-                if (handler.HasBlockStateChanged(block, previousState))
-                {
-                    handler.OnBlockStateChanged(block);
-
-                    BlockStates[block.EntityId] = currentState;
-                }
+                if (BlocksToMonitor.TryGetValue(block, out check))
+                    check(block);
             }
 
             CurrentIndex += BLOCKS_PER_CYCLE;
@@ -315,20 +309,35 @@ namespace IngameScript
         }
 
         /// <summary>
-        /// Register a block for state monitoring. This allows us to monitor changes 
-        /// in the block's state with a custom handler to support any block type.
+        /// Monitor a block's state. Each check reads the state once and, when it differs 
+        /// from <see cref="BlockStates"/>, runs the handler with the new state, then 
+        /// records it. Registering a block again replaces its reader and handler.
         /// </summary>
         /// <param name="block"></param>
-        /// <param name="handler"></param>
-        public void RegisterBlockForStateMonitoring(IMyTerminalBlock block, IBlockStateHandler handler)
+        /// <param name="read">Reads the block's current state.</param>
+        /// <param name="handle">Called with the block and its new state when the state changes.</param>
+        /// <param name="preserveState">Keep the recorded state of a block that already has one, 
+        /// ie. after a construct refresh, so a change during the refresh is still reported.</param>
+        public void Monitor(IMyTerminalBlock block, Func<IMyTerminalBlock, object> read, Action<IMyTerminalBlock, object> handle, bool preserveState = false)
         {
             if (!BlocksToMonitor.ContainsKey(block))
                 _monitoredBlocks = null;
 
-            BlocksToMonitor[block] = handler;
+            if (!preserveState || !BlockStates.ContainsKey(block.EntityId))
+                BlockStates[block.EntityId] = read(block);
 
-            // Store initial state
-            BlockStates[block.EntityId] = handler.GetBlockCurrentState(block);
+            BlocksToMonitor[block] = b =>
+            {
+                object state = read(b), 
+                previous;
+
+                if (!BlockStates.TryGetValue(b.EntityId, out previous) || !Equals(previous, state))
+                {
+                    handle(b, state);
+
+                    BlockStates[b.EntityId] = state;
+                }
+            };
         }
 
         /// <summary>
@@ -358,8 +367,8 @@ namespace IngameScript
         /// <param name="ini">The configuration written to its Custom Data.</param>
         public void Accept(IMyTerminalBlock block, MyIni ini)
         {
-            var accepted = new MyIni();
-            accepted.TryParse($"{ini}");
+            // Text written by MyIni always parses, so the copy is never null.
+            var accepted = Configuration.Parse($"{ini}");
 
             foreach (var known in new List<IMyTerminalBlock>(BlockConfigs.Keys))
                 if (known.EntityId == block.EntityId)
@@ -367,19 +376,21 @@ namespace IngameScript
         }
 
         /// <summary>
-        /// Load block configurations from the custom data of one block. We do 
-        /// this to access hooks and other block specific configurations.
+        /// Load a block's configuration from its Custom Data and apply its defaults, 
+        /// tags and hooks. On a refresh while working, a changed configuration replaces 
+        /// the stored one and is reported.
         /// </summary>
         /// <param name="block"></param>
-        void LoadBlockConfiguration(IMyTerminalBlock block)
+        /// <param name="isNew">True for a block being added to the catalogue. Its 
+        /// configuration is always stored, and never reported as a change.</param>
+        void LoadBlockConfiguration(IMyTerminalBlock block, bool isNew = false)
         {
-            MyIni blockConfiguration = new MyIni();
-            MyIniParseResult result;
+            var blockConfiguration = Configuration.Parse(block.CustomData);
 
-            if (!blockConfiguration.TryParse(block.CustomData, out result))
+            if (blockConfiguration == null)
                 return;
 
-            if(Mother.SystemState == Mother.SystemStates.BOOT)
+            if (isNew || Mother.SystemState == Mother.SystemStates.BOOT)
                 BlockConfigs[block] = blockConfiguration;
 
             // check for change here    
@@ -404,7 +415,14 @@ namespace IngameScript
                 Mother.Print($"Config changed: {block.CustomName}", false);
             }
 
-            ApplyBlockConfiguration(block, blockConfiguration);
+            if (blockConfiguration.ToString() == "")
+                SetDefaultConfiguration(block, blockConfiguration);
+
+            if (blockConfiguration.ContainsSection(SECTION_GENERAL))
+                LoadBlockTags(block, blockConfiguration);
+
+            if (blockConfiguration.ContainsSection(SECTION_HOOKS))
+                LoadBlockHooks(block, blockConfiguration);
         }
 
         /// <summary>
@@ -458,17 +476,8 @@ namespace IngameScript
         {
             var hooks = new Dictionary<string, string>();
 
-            List<MyIniKey> keys = new List<MyIniKey>();
-            blockConfiguration.GetKeys(SECTION_HOOKS, keys);
-
-            foreach (var hookName in keys)
-            {
-                string hookValue = $"{blockConfiguration.Get(SECTION_HOOKS, hookName.Name)}";
-                string simplifiedValue = ReplaceThisKeywordWithBlockName(block, hookValue);
-
-                //Mother.Print($"SIMP: {simplifiedValue}", false);
-                hooks[hookName.Name] = simplifiedValue;
-            }
+            foreach (var hook in Configuration.Section(blockConfiguration, SECTION_HOOKS))
+                hooks[hook.Key] = ReplaceThisKeywordWithBlockName(block, hook.Value);
 
             BlockHooks[block] = hooks;
         }
@@ -524,20 +533,14 @@ namespace IngameScript
         /// </summary>
         void RegisterBlockHooksFromProgrammableBlockConfiguration()
         {
-            MyIni programmableBlockConfig = Configuration.Ini;
-
-            List<MyIniKey> keys = new List<MyIniKey>();
-            programmableBlockConfig.GetKeys(SECTION_HOOKS, keys);
-
-            // print each hookName in the "hooks" section
-            foreach (var key in keys)
+            foreach (var hook in Configuration.Section(Configuration.Ini, SECTION_HOOKS))
             {
                 // if hookName contains a '.' character, it is a block hook and we need
                 // to split into [block name], [hook name]
-                if (key.Name.Contains("."))
+                if (hook.Key.Contains("."))
                 {
                     // get names and remove quotes from block name
-                    string[] keyParts = key.Name.Split('.');
+                    string[] keyParts = hook.Key.Split('.');
                     string blockName = keyParts[0].Trim('\"'),
                     hookName = keyParts[1];
 
@@ -547,11 +550,10 @@ namespace IngameScript
                         if (!BlockHooks.ContainsKey(block))
                             BlockHooks[block] = new Dictionary<string, string>();
 
-                        BlockHooks[block][hookName] = programmableBlockConfig.Get(SECTION_HOOKS, key.Name).ToString();
+                        BlockHooks[block][hookName] = hook.Value;
                     }
                 }
             }
-
         }
 
         /// <summary>
@@ -791,34 +793,6 @@ namespace IngameScript
             return null;
         }
 
-        /// <summary>
-        /// Parse a block's custom data and register its configuration, tags, and hooks.
-        /// </summary>
-        /// <param name="block"></param>
-        void ParseAndRegisterBlock(IMyTerminalBlock block)
-        {
-            var ini = new MyIni();
-            MyIniParseResult res;
-
-            if (!ini.TryParse(block.CustomData, out res)) 
-                return;
-
-            BlockConfigs[block] = ini;
-
-            ApplyBlockConfiguration(block, ini);
-        }
-
-        void ApplyBlockConfiguration(IMyTerminalBlock block, MyIni ini)
-        {
-            if (ini.ToString() == "")
-                SetDefaultConfiguration(block, ini);
-
-            if (ini.ContainsSection(SECTION_GENERAL))
-                LoadBlockTags(block, ini);
-
-            if (ini.ContainsSection(SECTION_HOOKS))
-                LoadBlockHooks(block, ini);
-        }
 
         /// <summary>
         /// Coroutine to fetch all blocks belonging to the given grid IDs, add them to 
@@ -852,7 +826,7 @@ namespace IngameScript
                 {
                     var block = newBlocks[index + i];
                     TerminalBlocks.Add(block);
-                    ParseAndRegisterBlock(block);
+                    LoadBlockConfiguration(block, true);
                 }
 
                 index += take;
@@ -888,13 +862,16 @@ namespace IngameScript
         /// <summary>
         /// Coroutine that performs a batched BFS from <paramref name="start"/> over the 
         /// mechanical adjacency map and collects all reachable grid IDs into 
-        /// <paramref name="result"/>.
+        /// <paramref name="result"/>, processing up to GRIDS_PER_TICK queued grids per tick.
         /// </summary>
-        /// <param name="start"></param>
+        /// <param name="start">Always queued, but only collected if not in <paramref name="known"/>.</param>
         /// <param name="result"></param>
+        /// <param name="known">Grids the traversal does not collect or cross. Defaults to 
+        /// <paramref name="result"/>, which excludes nothing extra.</param>
         /// <returns></returns>
-        IEnumerable<double> BfsConstructCoroutine(IMyCubeGrid start, HashSet<long> result)
+        IEnumerable<double> BfsConstructCoroutine(IMyCubeGrid start, HashSet<long> result, HashSet<long> known = null)
         {
+            known = known ?? result;
             gridBfsQueue.Clear();
             visitedGrids.Clear();
             gridBfsQueue.Enqueue(start);
@@ -903,19 +880,16 @@ namespace IngameScript
             {
                 int processed = 0;
 
-                while (gridBfsQueue.Count > 0 && processed < GRIDS_PER_TICK)
+                // Repeat dequeues of a visited grid count toward the batch.
+                while (gridBfsQueue.Count > 0 && processed++ < GRIDS_PER_TICK)
                 {
-                    var g = gridBfsQueue.Dequeue();
-                    long gid = g.EntityId;
+                    long gid = gridBfsQueue.Dequeue().EntityId;
 
-                    if (visitedGrids.Contains(gid))
-                    { 
-                        processed++; 
-                        continue; 
-                    }
+                    if (!visitedGrids.Add(gid))
+                        continue;
 
-                    visitedGrids.Add(gid);
-                    result.Add(gid);
+                    if (!known.Contains(gid))
+                        result.Add(gid);
 
                     HashSet<long> neighbors;
 
@@ -923,14 +897,15 @@ namespace IngameScript
                     {
                         foreach (long nid in neighbors)
                         {
+                            if (known.Contains(nid) || visitedGrids.Contains(nid))
+                                continue;
+
                             var nGrid = TryGetGridFromId(nid);
 
-                            if (nGrid != null && !visitedGrids.Contains(nid))
+                            if (nGrid != null)
                                 gridBfsQueue.Enqueue(nGrid);
                         }
                     }
-
-                    processed++;
                 }
 
                 yield return 0;
@@ -971,7 +946,7 @@ namespace IngameScript
                 int take = Math.Min(BLOCKS_PER_TICK_LOAD, TerminalBlocks.Count - index);
 
                 for (int i = 0; i < take; i++)
-                    ParseAndRegisterBlock(TerminalBlocks[index + i]);
+                    LoadBlockConfiguration(TerminalBlocks[index + i], true);
 
                 index += take;
                 yield return 0;
@@ -1041,51 +1016,11 @@ namespace IngameScript
             // Rebuild adjacency to include new connections
             BuildMechanicalAdjacency();
 
-            // BFS from the attached grid to find all newly connected grids
-            gridBfsQueue.Clear();
-            visitedGrids.Clear();
-
+            // BFS from the attached grid, stopping at grids already in the construct
             var newGridIds = new HashSet<long>();
-            gridBfsQueue.Enqueue(startGrid);
 
-            while (gridBfsQueue.Count > 0)
-            {
-                int processed = 0;
-
-                while (gridBfsQueue.Count > 0 && processed < GRIDS_PER_TICK)
-                {
-                    var g = gridBfsQueue.Dequeue();
-                    long gid = g.EntityId;
-
-                    if (visitedGrids.Contains(gid)) { processed++; continue; }
-
-                    visitedGrids.Add(gid);
-
-                    // Only add if not already in construct
-                    if (!ConstructGridIds.Contains(gid))
-                        newGridIds.Add(gid);
-
-                    HashSet<long> neighbors;
-
-                    if (gridAdjacencyMap.TryGetValue(gid, out neighbors))
-                    {
-                        foreach (long nid in neighbors)
-                        {
-                            // Stop crawling at grids already in construct
-                            if (ConstructGridIds.Contains(nid)) 
-                                continue;
-
-                            var nGrid = TryGetGridFromId(nid);
-                            if (nGrid != null && !visitedGrids.Contains(nid))
-                                gridBfsQueue.Enqueue(nGrid);
-                        }
-                    }
-
-                    processed++;
-                }
-
-                yield return 0;
-            }
+            foreach (var t in BfsConstructCoroutine(startGrid, newGridIds, ConstructGridIds))
+                yield return t;
 
             if (newGridIds.Count > 0)
             {

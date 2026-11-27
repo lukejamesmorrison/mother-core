@@ -1,4 +1,4 @@
-using IngameScript;
+﻿using IngameScript;
 using NUnit.Framework;
 using MotherCore.Tests.Utilities;
 using MotherCore.Tests.Utilities.Mocks;
@@ -281,10 +281,10 @@ namespace MotherCore.Tests.Tests.Module
             Assert.That(commandBus.ConstructCommands[remoteId].Contains("new"), Is.True);
         }
 
-        // --- FindInstanceWithCommand ---
+        // --- FindOwner_Of_Command ---
 
         [Test]
-        public void FindInstanceWithCommand_Returns_Script_Id_When_Found()
+        public void FindOwner_Of_Command_Returns_Script_Id_When_Found()
         {
             var script = ScriptFactory().WithMother().Boot();
             CommandBus commandBus = script.Mother.GetModule<CommandBus>();
@@ -292,23 +292,23 @@ namespace MotherCore.Tests.Tests.Module
             long remoteId = script.Mother.Id + 1;
             commandBus.RegisterRemoteCommands(remoteId, new List<string> { "dock", "undock" });
 
-            long result = commandBus.FindInstanceWithCommand("dock");
+            long result = BaseModule.FindOwner(commandBus.ConstructCommands, "dock");
 
             Assert.That(result, Is.EqualTo(remoteId));
         }
 
         [Test]
-        public void FindInstanceWithCommand_Returns_Zero_When_Not_Found()
+        public void FindOwner_Of_Command_Returns_Zero_When_Not_Found()
         {
             CommandBus commandBus = ModuleFactory<CommandBus>().Boot();
 
-            long result = commandBus.FindInstanceWithCommand("nonexistent");
+            long result = BaseModule.FindOwner(commandBus.ConstructCommands, "nonexistent");
 
             Assert.That(result, Is.EqualTo(0));
         }
 
         [Test]
-        public void FindInstanceWithCommand_Returns_First_Match_From_Multiple_Scripts()
+        public void FindOwner_Of_Command_Returns_First_Match_From_Multiple_Scripts()
         {
             var script = ScriptFactory().WithMother().Boot();
             CommandBus commandBus = script.Mother.GetModule<CommandBus>();
@@ -319,8 +319,8 @@ namespace MotherCore.Tests.Tests.Module
             commandBus.RegisterRemoteCommands(remoteId1, new List<string> { "dock" });
             commandBus.RegisterRemoteCommands(remoteId2, new List<string> { "undock" });
 
-            Assert.That(commandBus.FindInstanceWithCommand("dock"), Is.EqualTo(remoteId1));
-            Assert.That(commandBus.FindInstanceWithCommand("undock"), Is.EqualTo(remoteId2));
+            Assert.That(BaseModule.FindOwner(commandBus.ConstructCommands, "dock"), Is.EqualTo(remoteId1));
+            Assert.That(BaseModule.FindOwner(commandBus.ConstructCommands, "undock"), Is.EqualTo(remoteId2));
         }
 
         // --- Important commands (!prefix) ---
@@ -346,7 +346,7 @@ namespace MotherCore.Tests.Tests.Module
         }
 
         [Test]
-        public void FindInstanceWithImportantCommand_Returns_Script_Id_When_Found()
+        public void FindOwner_Of_Important_Command_Returns_Script_Id_When_Found()
         {
             var script = ScriptFactory().WithMother().Boot();
             CommandBus commandBus = script.Mother.GetModule<CommandBus>();
@@ -354,23 +354,23 @@ namespace MotherCore.Tests.Tests.Module
             long remoteId = script.Mother.Id + 1;
             commandBus.RegisterRemoteCommands(remoteId, new List<string> { "!dock", "!undock" });
 
-            long result = commandBus.FindInstanceWithImportantCommand("dock");
+            long result = BaseModule.FindOwner(commandBus.ImportantConstructCommands, "dock");
 
             Assert.That(result, Is.EqualTo(remoteId));
         }
 
         [Test]
-        public void FindInstanceWithImportantCommand_Returns_Zero_When_Not_Found()
+        public void FindOwner_Of_Important_Command_Returns_Zero_When_Not_Found()
         {
             CommandBus commandBus = ModuleFactory<CommandBus>().Boot();
 
-            long result = commandBus.FindInstanceWithImportantCommand("nonexistent");
+            long result = BaseModule.FindOwner(commandBus.ImportantConstructCommands, "nonexistent");
 
             Assert.That(result, Is.EqualTo(0));
         }
 
         [Test]
-        public void FindInstanceWithImportantCommand_Does_Not_Find_Normal_Commands()
+        public void FindOwner_Of_Important_Command_Does_Not_Find_Normal_Commands()
         {
             var script = ScriptFactory().WithMother().Boot();
             CommandBus commandBus = script.Mother.GetModule<CommandBus>();
@@ -378,7 +378,7 @@ namespace MotherCore.Tests.Tests.Module
             long remoteId = script.Mother.Id + 1;
             commandBus.RegisterRemoteCommands(remoteId, new List<string> { "dock" });
 
-            long result = commandBus.FindInstanceWithImportantCommand("dock");
+            long result = BaseModule.FindOwner(commandBus.ImportantConstructCommands, "dock");
 
             Assert.That(result, Is.EqualTo(0));
         }

@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+### Added
+
+- `Configuration.Parse(text)` parses configuration text and returns `null` if it is not valid. `Configuration.Section(ini, section)` returns a section's keys and values in order. Modules should read INI through these rather than creating their own `MyIni`; see the README, "Reading Configuration". All of Core's section reads (variables, commands, hooks, predicates, rules, surfaces, channels) now use them.
+- `BaseModule.FindOwner(registry, name)` returns the first construct script whose registered names include `name`, or 0.
+
+### Changed
+
+- `BlockSet` keeps one rule chain per state, 
+- Construct attach reuses the shared grid search, 
+- Block Custom Data has a single loader
+- The script size optimizer keeps a collection alias on a `new` expression when only the variable's declared type has to be reverted.
+- Condition rules are read from configuration when loading starts, rather than one at a time between loading steps.
+- `BlockCatalogue` is now the only record of block state. `BlockCatalogue.Monitor(block, read, handle, preserveState)` registers a block; each check reads its state once (previously up to three times) and runs the handler on a change. Handlers read the previous state from the public `BlockCatalogue.BlockStates`, which is updated after the handler runs. About 500 characters smaller in every script, and fewer instructions per check.
+- With `preserveState` (used when modules re-register after a construct refresh), a state change made during the refresh is now reported on the next check. Previously it was dropped until the state changed again.
+
+### Removed
+
+- `CommandBus.FindInstanceWithCommand` and `FindInstanceWithImportantCommand`. Use `BaseModule.FindOwner(commandBus.ConstructCommands, name)` or `BaseModule.FindOwner(commandBus.ImportantConstructCommands, name)`. `IntergridMessageService.FindInstanceWithView` remains.
+- `IBlockStateHandler`, `BaseModule.PreviousStates`, `BaseModule.GetBlockCurrentState`, `HasBlockStateChanged` and `OnBlockStateChanged`, and `BlockCatalogue.RegisterBlockForStateMonitoring`. Use `Block<T>().Monitor(...)`, `RegisterBlockTypeForStateMonitoring` or `BlockCatalogue.Monitor`, and `BlockCatalogue.BlockStates` for the previous state.
+
 ## [1.2.1] - XX Nov 2026
 
 ### Added

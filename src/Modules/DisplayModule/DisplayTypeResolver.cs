@@ -61,17 +61,14 @@ namespace IngameScript
         public static List<SurfaceEntry> GetSurfaceEntries(MyIni blockConfig)
         {
             var entries = new List<SurfaceEntry>();
-            var keys = new List<MyIniKey>();
 
-            blockConfig.GetKeys(SECTION_SURFACES, keys);
-
-            foreach (MyIniKey key in keys)
+            foreach (var entry in Configuration.Section(blockConfig, SECTION_SURFACES))
             {
                 int index;
-                if (!int.TryParse(key.Name, out index))
+                if (!int.TryParse(entry.Key, out index))
                     continue;
 
-                string raw = blockConfig.Get(SECTION_SURFACES, key.Name).ToString().Trim();
+                string raw = entry.Value.Trim();
 
                 if (string.IsNullOrEmpty(raw))
                     continue;
