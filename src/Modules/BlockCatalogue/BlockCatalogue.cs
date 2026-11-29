@@ -375,6 +375,19 @@ namespace IngameScript
                     BlockConfigs[known] = accepted;
         }
 
+ 
+        /// <summary>
+        /// Re-read a known block's configuration using the normal change events.
+        /// External hosts can call this after detecting a Custom Data change.
+        /// </summary>
+        public void RefreshBlockConfiguration(IMyTerminalBlock block)
+        {
+            if (block == null || !TerminalBlocks.Contains(block))
+                throw new ArgumentException("Only a catalogued blocks can refresh.");
+
+            LoadBlockConfiguration(block);
+        }
+
         /// <summary>
         /// Load a block's configuration from its Custom Data and apply its defaults, 
         /// tags and hooks. On a refresh while working, a changed configuration replaces 
@@ -842,21 +855,35 @@ namespace IngameScript
         /// <param name="gridIds"></param>
         void RemoveBlocksFromGrids(HashSet<long> gridIds)
         {
-            TerminalBlocks.RemoveAll(b =>
-            {
-                if (!gridIds.Contains(b.CubeGrid.EntityId)) return false;
+            foreach (var block in new List<IMyTerminalBlock>(TerminalBlocks))
+                if (gridIds.Contains(block.CubeGrid.EntityId))
+                    RemoveBlock(block);
+        }
 
-                BlockConfigs.Remove(b);
-                BlocksToMonitor.Remove(b);
-                _monitoredBlocks = null;
-                BlockStates.Remove(b.EntityId);
-                BlockHooks.Remove(b);
+        /// <summary>
+        /// Unregister a removed or inaccessible block, including its configuration,
+        /// tags, hooks and state monitor. Call RefreshConstruct afterward to update
+        /// construct membership and groups.
+        /// </summary>
+        public void RemoveBlock(IMyTerminalBlock block)
+        {
+            if (block == null)
+                throw new ArgumentNullException(nameof(block));
 
-                foreach (var tagSet in BlockTags.Values)
-                    tagSet.Remove(b);
+            TerminalBlocks.Remove(block);
+            BlockConfigs.Remove(block);
+            BlocksToMonitor.Remove(block);
+            _monitoredBlocks = null;
+            CurrentIndex = 0;
 
-                return true;
-            });
+            BlockStates.Remove(block.EntityId);
+            BlockHooks.Remove(block);
+
+            foreach (var tagSet in BlockTags.Values)
+                tagSet.Remove(block);
+
+            if (Mother.ShipController == block)
+                LoadShipController();
         }
 
         /// <summary>

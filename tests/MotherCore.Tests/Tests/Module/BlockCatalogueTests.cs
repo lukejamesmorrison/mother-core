@@ -25,6 +25,47 @@ namespace MotherCore.Tests.Module
             public override void HandleEvent(IEvent e, object eventData) => OnEvent(e, eventData);
         }
 
+        [Test]
+        public void RemovedBlockIsUnregisteredFromConfigurationTagsHooksAndStateMonitoring()
+        {
+            var door = TerminalBlockFactory.Create<IMyDoor>(
+                customName: "Removed Door", customData: "[general]\ntags=removed\n[hooks]\nchanged=rename Wrong");
+            var script = ScriptFactory().WithBlock(door).Boot();
+            var catalogue = script.Mother.GetModule<BlockCatalogue>();
+            int checks = 0;
+            catalogue.Monitor(door, block => ++checks, (block, value) => { });
+            catalogue.Run();
+            int beforeRemoval = checks;
+            catalogue.RemoveBlock(door);
+            catalogue.RemoveBlock(door);
+            catalogue.Run();
+            catalogue.RunHook(door, "changed");
+            script.RunToIdle();
+            Assert.That(checks, Is.EqualTo(beforeRemoval));
+            Assert.That(catalogue.TerminalBlocks, Does.Not.Contain(door));
+            Assert.That(catalogue.BlockConfigs.ContainsKey(door), Is.False);
+            Assert.That(catalogue.BlockStates.ContainsKey(door.EntityId), Is.False);
+            Assert.That(catalogue.GetBlocksByName<IMyDoor>("#removed"), Is.Empty);
+            Assert.That(script.Mother.Name, Is.Not.EqualTo("Wrong"));
+        }
+
+        [Test]
+        public void ExternalConfigurationRefreshUsesExistingChangeEventsAndRejectsUnknownBlocks()
+        {
+            var door = TerminalBlockFactory.Create<IMyDoor>(customName: "Known");
+            var script = ScriptFactory().WithBlock(door).Boot();
+            var catalogue = script.Mother.GetModule<BlockCatalogue>();
+            script.ClearEventEmissions();
+            door.CustomData = "[general]\ntags=updated";
+            catalogue.RefreshBlockConfiguration(door);
+            Assert.That(catalogue.GetBlocksByName<IMyDoor>("#updated"), Is.EqualTo(new[] { door }));
+            script.AssertEventEmitted<BlockConfigChangedEvent>(1);
+            catalogue.RefreshBlockConfiguration(door);
+            script.AssertEventEmitted<BlockConfigChangedEvent>(1);
+            var unknown = TerminalBlockFactory.Create<IMyDoor>(customName: "Unknown");
+            Assert.Throws<ArgumentException>(() => catalogue.RefreshBlockConfiguration(unknown));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void Configuration_Defaults_Tags_And_Hooks_Load_On_Refresh_And_Construct_Registration(bool refreshConstruct)

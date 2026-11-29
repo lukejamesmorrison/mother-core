@@ -12,8 +12,8 @@ static class AccessNarrower
 
     public static List<ScriptEdit> FindEdits(string script, ScriptCompilation compilation)
     {
-        var model = compilation.Compilation.GetSemanticModel(compilation.Tree);
-        var root = compilation.Tree.GetRoot();
+        var model = compilation.Model;
+        var root = compilation.Root;
 
         var references = new Dictionary<ISymbol, List<int>>(SymbolEqualityComparer.Default);
         foreach (var node in root.DescendantNodes())
@@ -57,16 +57,10 @@ static class AccessNarrower
                 continue;
 
             foreach (var token in accessorModifiers.Prepend(keyword))
-                edits.Add(ScriptEdits.Replace(script, TokenWithSpace(token), ""));
+                edits.Add(ScriptEdits.RemoveToken(script, token));
         }
 
         return edits;
-    }
-
-    static TextSpan TokenWithSpace(SyntaxToken token)
-    {
-        var trailingIsWhitespace = token.TrailingTrivia.All(t => t.IsKind(SyntaxKind.WhitespaceTrivia) || t.IsKind(SyntaxKind.EndOfLineTrivia));
-        return TextSpan.FromBounds(token.SpanStart, trailingIsWhitespace ? token.FullSpan.End : token.Span.End);
     }
 
     static (SyntaxTokenList Modifiers, List<ISymbol> Symbols) Describe(SemanticModel model, MemberDeclarationSyntax member)

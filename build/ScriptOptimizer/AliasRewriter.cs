@@ -29,18 +29,15 @@ static class AliasRewriter
 
     sealed class Candidate
     {
-        public required INamedTypeSymbol Type { get; init; }
         public string Text { get; set; } = "";
         public string Name { get; set; } = "";
         public bool Active { get; set; } = true;
         public List<Site> Sites { get; } = new();
 
-        // "public" is needed while the script still has public types, and is removed from top-level types
-        // by RemoveKeywords.ps1, so the saving is measured without it.
+        // Accessibility must compile before the optional keyword pass. Count the actual emitted text.
         public string Declaration => $"public class {Name}:{Text}{{}}";
 
-        // Characters saved by the active sites, minus "class N:Type{}".
-        public int Net => Sites.Where(s => s.Active).Sum(s => s.Length - Name.Length - (s.SpaceAfter ? 1 : 0)) - (Text.Length + Name.Length + 9);
+        public int Net => Sites.Where(s => s.Active).Sum(s => s.Length - Name.Length - (s.SpaceAfter ? 1 : 0)) - Declaration.Length;
     }
 
     sealed class Site
@@ -55,16 +52,15 @@ static class AliasRewriter
 
     public sealed record Result(string Script, int Aliases, int Sites);
 
-    public static Result? Rewrite(string script, ScriptCompilation compilation, IReadOnlyList<MetadataReference> references)
+    public static Result? Rewrite(string script, ScriptCompilation compilation, IReadOnlyList<MetadataReference> references, Action<string> log)
     {
-        var root = compilation.Tree.GetRoot();
-        var model = compilation.Compilation.GetSemanticModel(compilation.Tree);
+        var root = compilation.Root;
+        var model = compilation.Model;
 
-        var program = root.DescendantNodes().OfType<ClassDeclarationSyntax>().FirstOrDefault(c => c.Identifier.Text == "Program");
-        if (program == null || program.CloseBraceToken.Span.End - ScriptCompilation.Prefix.Length > script.Length)
+        var insertAt = ScriptCompilation.TopLevelInsertionPoint(root, script.Length);
+        if (insertAt == null)
             return null;
 
-        var insertAt = program.CloseBraceToken.Span.End;
         var candidates = FindCandidates(script, root, model, compilation.Compilation.Assembly);
         if (candidates.Count == 0)
             return null;
@@ -75,7 +71,7 @@ static class AliasRewriter
             if (active.Count == 0)
                 return null;
 
-            var built = Build(script, active, insertAt);
+            var built = Build(script, active, insertAt.Value);
             var errors = ScriptCompilation.Create(built.Text, references).Errors();
 
             if (errors.Count == 0)
@@ -91,9 +87,10 @@ static class AliasRewriter
 
             if (!Revert(errors, built, root, model, candidates))
             {
-                Console.WriteLine($"ScriptOptimizer: collection aliases abandoned, {errors.Count} compile error(s) could not be traced to a rewritten site");
+                log($"collection aliases abandoned: {errors.Count} error(s) could not be traced to a rewritten site");
                 foreach (var d in errors.Take(3))
-                    Console.WriteLine("  " + ScriptCompilation.Describe(d));
+                    log("  " + ScriptCompilation.Describe(d));
+                log($"collection aliases abandoned: exceeded {MaxRounds} repair rounds");
                 return null;
             }
         }
@@ -121,7 +118,7 @@ static class AliasRewriter
                 continue;
 
             if (!byType.TryGetValue(type, out var candidate))
-                byType[type] = candidate = new Candidate { Type = type, Text = generic.ToString() };
+                byType[type] = candidate = new Candidate { Text = generic.ToString() };
 
             if (generic.Span.Length < candidate.Text.Length)
                 candidate.Text = generic.ToString();
@@ -131,12 +128,11 @@ static class AliasRewriter
             {
                 Owner = candidate,
                 Node = generic,
-                SpaceAfter = end < script.Length && SyntaxFacts.IsIdentifierPartCharacter(script[end])
+                SpaceAfter = end < script.Length && ScriptEdits.IsIdentifierPart(script[end])
             });
         }
 
-        var used = new HashSet<string>(root.DescendantTokens().Where(t => t.IsKind(SyntaxKind.IdentifierToken)).Select(t => t.ValueText));
-        var names = Names(used).GetEnumerator();
+        using var names = IdentifierNames.Available(root).GetEnumerator();
 
         var ordered = byType.Values.Where(c => c.Sites.Count > 1).OrderByDescending(c => c.Sites.Sum(s => s.Length)).ToList();
         foreach (var candidate in ordered)
@@ -146,28 +142,6 @@ static class AliasRewriter
         }
 
         return ordered.Where(c => c.Net > 0).ToList();
-    }
-
-    // Single characters first (the packager uses the same kind of names, up to U+07A4), then pairs. Pairs draw on every
-    // letter, not only the unused ones, because a script that has used up the single characters would get no pairs.
-    public static IEnumerable<string> Names(HashSet<string> used)
-    {
-        // The game compiles with Roslyn 2.9 on .NET Framework 4.8 (Unicode 8.0), so letters added later are not
-        // identifiers there: U+0560, U+0588, U+05EF and U+0860 onward are left out.
-        var letters = Enumerable.Range('A', 0x860 - 'A')
-            .Select(i => (char)i)
-            .Where(c => char.IsLetter(c) && SyntaxFacts.IsIdentifierStartCharacter(c)
-                && c != '\u0560' && c != '\u0588' && c != '\u05EF')
-            .ToList();
-
-        foreach (var c in letters)
-            if (!used.Contains(c.ToString()))
-                yield return c.ToString();
-
-        foreach (var a in letters)
-            foreach (var b in letters)
-                if (!used.Contains(a.ToString() + b))
-                    yield return a.ToString() + b;
     }
 
     static bool IsAliasable(INamedTypeSymbol type, IAssemblySymbol assembly) =>
@@ -225,7 +199,6 @@ static class AliasRewriter
     {
         public string Text { get; init; } = "";
         public List<BuiltPart> Parts { get; init; } = new();
-        public int DeclarationsStart { get; init; }
         public List<(int Start, int End, Candidate Candidate)> DeclarationRanges { get; init; } = new();
     }
 
@@ -271,7 +244,7 @@ static class AliasRewriter
 
         sb.Append(script, copied, script.Length - copied);
 
-        return new Built { Text = sb.ToString(), Parts = parts, DeclarationsStart = declarationsStart, DeclarationRanges = shifted };
+        return new Built { Text = sb.ToString(), Parts = parts, DeclarationRanges = shifted };
     }
 
     // Finds the rewritten sites behind the compile errors and puts them back. Returns false if nothing was reverted.

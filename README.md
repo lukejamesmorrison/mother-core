@@ -42,26 +42,9 @@ Space Engineer 🚀🇨🇦
 [![Steam](https://img.shields.io/badge/steam-%23000000.svg?style=for-the-badge&logo=steam&logoColor=white)](https://steamcommunity.com/id/agentluke/myworkshopfiles/)
 
 ## Build Tools
-Releases include a `build/` folder, installed to `Core/build` in your script project. It shrinks the packaged script after MDK builds it, so your script fits in the programmable block:
+Mother Core's build tools shrink MDK2's packaged scripts and preserve localized UTF-8 text. They require the .NET 8 SDK or a newer compatible SDK.
 
-- `MotherCore.targets` runs after `MdkPack`. It runs the optimizer, then removes `private` and `readonly` keywords, and `public` from top-level types, from the script.
-- `ScriptOptimizer/` is the optimizer. It runs with `dotnet run`, so the .NET SDK must be installed. If it cannot run, the script is left as MDK packed it and the build still succeeds. In order, it:
-  - uses `var` for local variables where it is shorter;
-  - replaces long collection types (`Dictionary<string,object>` and similar) with one-character subclasses;
-  - routes repeated calls (`string.IsNullOrEmpty`, `Substring`, `ContainsKey`, `TryGetValue`, `double.TryParse`) through one-character extension methods;
-  - drops `public` from members used only by their own type;
-  - removes line breaks.  
-- `RemoveKeywords.ps1` removes the keywords.
-
-Projects created with `mother new` import the targets already. To add them to an existing project, put this in your `.csproj` and run `mother install` (or copy the `build/` folder from the latest release into `Core/`):
-
-```xml
-<Import Project="$(MSBuildProjectDirectory)\Core\build\MotherCore.targets" Condition="Exists('$(MSBuildProjectDirectory)\Core\build\MotherCore.targets')" />
-```
-
-Set `<MotherCoreOptimize>false</MotherCoreOptimize>` or `<MotherCoreRemoveKeywords>false</MotherCoreRemoveKeywords>` in the project to skip a step. If your project has its own post-pack target that edits the script (such as `MinifyScriptFile`), keep it after this import so it receives the optimized script.
-
-The optimizer has its own tests in `build/ScriptOptimizer.Tests` (`dotnet test`).
+See the [Build Tools README](build/README.md) for installation, options, safety limitations, and contributor guidance.
 
 ## Reading Configuration
 Read and parse INI configuration through the `Configuration` module rather than creating `MyIni` objects in your own modules:

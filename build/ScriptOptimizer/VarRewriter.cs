@@ -11,10 +11,10 @@ static class VarRewriter
 
     public static List<TextSpan> FindEdits(ScriptCompilation script)
     {
-        var model = script.Compilation.GetSemanticModel(script.Tree);
+        var model = script.Model;
         var edits = new List<TextSpan>();
 
-        foreach (var node in script.Tree.GetRoot().DescendantNodes())
+        foreach (var node in script.Root.DescendantNodes())
         {
             switch (node)
             {

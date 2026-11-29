@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -22,11 +21,11 @@ static class CallHelperRewriter
 
     static readonly string[] TypeParameterNames = { "K", "V", "W", "X" };
 
-    static readonly HashSet<string> ImportedNamespaces = Regex.Matches(ScriptCompilation.Usings, @"using ([\w.]+);")
-        .Select(m => m.Groups[1].Value)
+    static readonly HashSet<string> ImportedNamespaces = CSharpSyntaxTree.ParseText(ScriptCompilation.Usings).GetRoot()
+        .DescendantNodes().OfType<UsingDirectiveSyntax>().Select(u => u.Name!.ToString())
         .ToHashSet();
 
-    // "static class N{" and "}", without "public": RemoveKeywords.ps1 strips it from top-level types.
+    // "static class N{" and "}", excluding the generated name.
     const int ClassOverhead = 15;
 
     sealed class Helper
@@ -47,8 +46,8 @@ static class CallHelperRewriter
 
     public static Result? Rewrite(string script, ScriptCompilation compilation)
     {
-        var root = compilation.Tree.GetRoot();
-        var model = compilation.Compilation.GetSemanticModel(compilation.Tree);
+        var root = compilation.Root;
+        var model = compilation.Model;
 
         var byMethod = new Dictionary<IMethodSymbol, Helper>(SymbolEqualityComparer.Default);
         foreach (var invocation in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
@@ -67,8 +66,7 @@ static class CallHelperRewriter
         if (byMethod.Count == 0)
             return null;
 
-        var used = new HashSet<string>(root.DescendantTokens().Where(t => t.IsKind(SyntaxKind.IdentifierToken)).Select(t => t.ValueText));
-        var names = AliasRewriter.Names(used).GetEnumerator();
+        using var names = IdentifierNames.Available(root).GetEnumerator();
         names.MoveNext();
         var className = names.Current;
 
@@ -95,15 +93,13 @@ static class CallHelperRewriter
         var text = rewritten.ToFullString();
         var rewrittenScript = text.Substring(ScriptCompilation.Prefix.Length, text.Length - ScriptCompilation.Prefix.Length - ScriptCompilation.Suffix.Length);
 
-        var program = ScriptCompilation.Parse(rewrittenScript).GetRoot().DescendantNodes().OfType<ClassDeclarationSyntax>()
-            .FirstOrDefault(c => c.Identifier.Text == "Program");
-        if (program == null)
+        var insertAt = ScriptCompilation.TopLevelInsertionPoint(ScriptCompilation.Parse(rewrittenScript).GetRoot(), rewrittenScript.Length);
+        if (insertAt == null)
             return null;
 
-        var insertAt = program.CloseBraceToken.Span.End - ScriptCompilation.Prefix.Length;
         var declarations = $"static class {className}{{{string.Join("", helpers.Select(h => h.Declaration))}}}";
 
-        return new Result(rewrittenScript.Insert(insertAt, declarations), helpers.Count, helpers.Sum(h => h.Sites.Count));
+        return new Result(rewrittenScript.Insert(insertAt.Value - ScriptCompilation.Prefix.Length, declarations), helpers.Count, helpers.Sum(h => h.Sites.Count));
     }
 
     sealed class Rewriter : CSharpSyntaxRewriter
@@ -144,7 +140,8 @@ static class CallHelperRewriter
     static (IMethodSymbol Method, int Gross)? Classify(InvocationExpressionSyntax invocation, SemanticModel model)
     {
         if (model.GetSymbolInfo(invocation).Symbol is not IMethodSymbol { ReducedFrom: null, IsGenericMethod: false } method ||
-            method.Parameters.Any(p => p.IsOptional || p.IsParams))
+            method.Parameters.Any(p => p.IsOptional || p.IsParams) ||
+            invocation.ArgumentList.Arguments.Any(a => a.NameColon != null))
             return null;
 
         var definition = method.OriginalDefinition;

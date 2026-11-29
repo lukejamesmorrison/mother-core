@@ -16,6 +16,13 @@ jobs:
       # 1. Checkout repo
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Test build tools
+        run: dotnet test build/ScriptOptimizer.Tests/ScriptOptimizer.Tests.csproj --configuration Release
+
       # 2. Build dist folder
       - name: Build dist folder
         run: |
@@ -28,8 +35,9 @@ jobs:
           cp -r src/Modules dist/
           cp -r src/Utilities dist/
 
-          # build tools used by extension scripts (see README, "Build Tools")
+          # build tools used by extension scripts (see build/README.md)
           mkdir -p dist/build
+          cp build/README.md dist/build/
           cp build/MotherCore.targets dist/build/
           cp build/RemoveKeywords.ps1 dist/build/
           cp -r build/ScriptOptimizer dist/build/

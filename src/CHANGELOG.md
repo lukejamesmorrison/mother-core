@@ -9,6 +9,8 @@
 
 ### Changed
 
+- Build tools now share one Roslyn pipeline for optimization and keyword removal, with compilation checks, accurate character-saving calculations, shared identifier allocation, and failure-safe writes. Localized UTF-8 text and BOMs are preserveinvalid encoding is rejected without modifying the script. `RemoveKeywords.ps1` remains a compatibility wrapper but now also requires the .NET SDK. 
+- Added build-tool regression/integration tests and dedicated documentation in `build/README.md` (installed at `Core/build/README.md`).
 - `BlockSet` keeps one rule chain per state, 
 - Construct attach reuses the shared grid search, 
 - Block Custom Data has a single loader

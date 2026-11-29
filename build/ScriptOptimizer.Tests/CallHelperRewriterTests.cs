@@ -4,29 +4,19 @@ using NUnit.Framework;
 [TestFixture]
 public class CallHelperRewriterTests
 {
-    static readonly List<MetadataReference> References =
-        ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-        .Split(Path.PathSeparator)
-        .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
-        .ToList();
-
-    // The wrapper's using directives name game namespaces that do not exist here, so only errors in the script count.
-    static List<Diagnostic> ScriptErrors(string script) =>
-        ScriptCompilation.Create(script, References).Errors()
-            .Where(d => d.Location.SourceSpan.Start >= ScriptCompilation.Prefix.Length)
-            .ToList();
-
     // Program's body ends with "}" the way the packager emits it, followed by the other types. The last
     // type is left open, like the packager does.
     static string Script(string members, string types = "") =>
-        $"public Program(){{}}{members}}}{types}class Z{{";
+        ScriptTest.Script(members, types);
 
     static CallHelperRewriter.Result? Rewrite(string script)
     {
-        Assert.That(ScriptErrors(script), Is.Empty, "the input script must compile");
-        var result = CallHelperRewriter.Rewrite(script, ScriptCompilation.Create(script, References));
+        var result = CallHelperRewriter.Rewrite(script, ScriptTest.Compile(script));
         if (result != null)
-            Assert.That(ScriptErrors(result.Script), Is.Empty, "the rewritten script must compile:\n" + result.Script);
+        {
+            ScriptTest.Compile(result.Script);
+            Assert.That(result.Script.Length, Is.LessThan(script.Length));
+        }
         return result;
     }
 
@@ -159,8 +149,8 @@ public class CallHelperRewriterTests
     [Test]
     public void Names_FallBackToPairsWhenEverySingleCharacterIsUsed()
     {
-        var singles = AliasRewriter.Names(new HashSet<string>()).TakeWhile(n => n.Length == 1).ToHashSet();
-        var next = AliasRewriter.Names(singles).First();
+        var singles = IdentifierNames.Available(new HashSet<string>()).TakeWhile(n => n.Length == 1).ToHashSet();
+        var next = IdentifierNames.Available(singles).First();
 
         Assert.That(singles, Is.Not.Empty);
         Assert.That(next, Has.Length.EqualTo(2));
@@ -173,5 +163,30 @@ public class CallHelperRewriterTests
             $"public string M{i}(DateTime d){{return d.ToString();}}"));
 
         Assert.That(Rewrite(Script(members)), Is.Null);
+    }
+
+    [Test]
+    public void InstanceNamedArguments_AreLeftAlone()
+    {
+        Assert.That(Rewrite(Script(Calls(10, i => "s.Substring(startIndex:1)==t"))), Is.Null);
+    }
+
+    [Test]
+    public void EscapedAndFormattedIdentifiers_ReserveGeneratedNames()
+    {
+        var result = Rewrite(Script(Calls(10, i => "string.IsNullOrEmpty(s)") + "int @A,\\u0042,C\u200C;"));
+
+        Assert.That(result, Is.Not.Null);
+        Assert.That(result!.Script, Does.Contain("static class D{"));
+    }
+
+    [Test]
+    public void GeneratedPairs_AvoidReservedWords()
+    {
+        var singles = IdentifierNames.Available(new HashSet<string>()).TakeWhile(n => n.Length == 1).ToHashSet();
+        var names = IdentifierNames.Available(singles).TakeWhile(n => string.CompareOrdinal(n, "iz") <= 0).ToList();
+
+        Assert.That(names, Does.Not.Contain("as").And.Not.Contain("do").And.Not.Contain("if").And.Not.Contain("in").And.Not.Contain("is"));
+        Assert.That(names, Does.Contain("ia"), "the sequence must reach the keyword-bearing portion of the pair pool");
     }
 }

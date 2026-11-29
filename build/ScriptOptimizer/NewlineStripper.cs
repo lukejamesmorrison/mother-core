@@ -10,10 +10,10 @@ static class NewlineStripper
 {
     const string Operators = "+-&|/<>?*%=!.:";
 
-    public static string Strip(string script)
+    public static string Strip(string script, SyntaxTree tree)
     {
         var text = ScriptCompilation.Prefix + script + ScriptCompilation.Suffix;
-        var root = ScriptCompilation.Parse(script).GetRoot();
+        var root = tree.GetRoot();
         var sb = new StringBuilder(text.Length);
         var copied = 0;
 
@@ -50,9 +50,8 @@ static class NewlineStripper
     }
 
     static bool NeedsSpace(char previous, char next) =>
-        (IsIdentifier(previous) && IsIdentifier(next)) ||
+        (ScriptEdits.IsIdentifierPart(previous) && ScriptEdits.IsIdentifierPart(next)) ||
         (Operators.IndexOf(previous) >= 0 && Operators.IndexOf(next) >= 0) ||
         (char.IsDigit(previous) && next == '.');
 
-    static bool IsIdentifier(char c) => SyntaxFacts.IsIdentifierPartCharacter(c);
 }
