@@ -22,6 +22,7 @@ namespace IngameScript
             Almanac = "almanac",
             Storage = "storage",
             Waypoint = "waypoint",
+            Planet = "planet",
             Grid = "grid",
             Request = "REQUEST::",
             Response = "RESPONSE::",

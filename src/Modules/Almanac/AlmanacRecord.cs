@@ -24,7 +24,7 @@ namespace IngameScript
 {
     /// <summary>
     /// An Almanac Record contains information about the particular entity. 
-    /// Grids and GPS waypoints are the currently supported types. 
+    /// Grids, GPS waypoints and planets are the currently supported types.
     /// Mother communicates with entities of type "grid".
     /// </summary>
     public class AlmanacRecord: ISerializable
@@ -36,7 +36,8 @@ namespace IngameScript
         public static readonly Dictionary<string, string> EntityTypes = new Dictionary<string, string>
         {
             { Literals.Grid, Literals.Grid },
-            { Literals.Waypoint, Literals.Waypoint }
+            { Literals.Waypoint, Literals.Waypoint },
+            { Literals.Planet, Literals.Planet }
         };
 
         /// <summary>
@@ -68,6 +69,7 @@ namespace IngameScript
         /// <summary>
         /// The ID of the entity. This is a unique identifier for the entity. For 
         /// grids, we use CubeGrid.EntityId. For GPS Waypoints, we use the name.
+        /// External catalogs should use namespaced, stable IDs for planets.
         /// </summary>
         public string Id,
 
@@ -95,7 +97,8 @@ namespace IngameScript
         public DateTime UpdatedAt;
 
         /// <summary>
-        /// The last known position of the entity.
+        /// The last known position of the entity. For planets, this is the centre,
+        /// not a flight destination.
         /// </summary>
         public Vector3D Position,
 
@@ -116,7 +119,8 @@ namespace IngameScript
 
         /// <summary>
         /// The safe radius of the entity. This is used t ensure we never 
-        /// navigate within an unsafe distance of an entity.
+        /// navigate within an unsafe distance of an entity. For planets, this is
+        /// the navigation exclusion radius measured from the centre, in metres.
         /// </summary>
         public double SafeRadius;
  

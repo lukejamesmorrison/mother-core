@@ -71,6 +71,56 @@ namespace MotherCore.Tests.Module
         // --- AddRecord ---
 
         [Test]
+        public void Planet_Record_Roundtrips_Existing_Serialization_And_Local_Storage()
+        {
+            var almanac = ModuleFactory<Almanac>().Boot();
+            var planet = Planet("planet:a", "PlanetA");
+            planet.UpdatedAt = DateTime.Now.AddDays(-1);
+            var loaded = AlmanacRecord.CreateFromDict(Serializer.DeserializeDictionary(planet.Serialize()));
+
+            Assert.That(loaded.EntityType, Is.EqualTo(Literals.Planet));
+            Assert.That(loaded.Position, Is.EqualTo(planet.Position));
+            Assert.That(loaded.SafeRadius, Is.EqualTo(planet.SafeRadius));
+            Assert.That(loaded.DisplayName, Is.EqualTo("PlanetA"));
+
+            almanac.AddRecord(planet);
+            almanac.Records.Clear();
+            typeof(Almanac).GetMethod("LoadFromLocalStorage",
+                BindingFlags.NonPublic | BindingFlags.Instance).Invoke(almanac, null);
+            Assert.That(almanac.GetRecord("PlanetA").SafeRadius, Is.EqualTo(planet.SafeRadius));
+        }
+
+        [Test]
+        public void Planet_Records_Do_Not_Expire_While_Grid_Records_Still_Do()
+        {
+            var almanac = ModuleFactory<Almanac>().Boot();
+            var planet = Planet("planet:a", "PlanetA");
+            planet.UpdatedAt = DateTime.Now.AddDays(-1);
+            almanac.AddRecord(planet);
+            almanac.AddRecord(new AlmanacRecord("old-grid", Literals.Grid, Vector3D.Zero)
+            {
+                UnicastId = 1,
+                UpdatedAt = DateTime.Now.AddDays(-1)
+            });
+
+            typeof(Almanac).GetMethod("RemoveStaleRecords",
+                BindingFlags.NonPublic | BindingFlags.Instance).Invoke(almanac, null);
+
+            Assert.That(almanac.GetRecord("PlanetA"), Is.SameAs(planet));
+            Assert.That(almanac.GetRecordsByType(Literals.Planet), Has.Count.EqualTo(1));
+            Assert.That(almanac.GetRecord("old-grid"), Is.Null);
+        }
+
+        static AlmanacRecord Planet(string id, string name)
+        {
+            return new AlmanacRecord(id, Literals.Planet, new Vector3D(10, 20, 30))
+            {
+                DisplayName = name,
+                SafeRadius = 60000
+            };
+        }
+
+        [Test]
         public void AddRecord_Adds_New_Record()
         {
             var almanac = ModuleFactory<Almanac>().Boot();

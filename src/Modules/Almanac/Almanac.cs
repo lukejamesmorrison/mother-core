@@ -25,7 +25,7 @@ using RectangleF = VRageMath.RectangleF;
 namespace IngameScript
 {
     /// <summary>
-    /// The Almanac manages GPS waypoints and player grids 
+    /// The Almanac manages GPS waypoints, planets and player grids
     /// to enable navigation and communication.
     /// </summary>
     public class Almanac : BaseCoreModule
@@ -154,8 +154,8 @@ namespace IngameScript
             if (record == null || string.IsNullOrEmpty(record.Id))
                 return false;
                 
-            // Waypoints are always valid (they don't expire)
-            if (record.EntityType == Literals.Waypoint)
+            // Static destinations don't expire.
+            if (record.EntityType == Literals.Waypoint || record.EntityType == Literals.Planet)
                 return true;
                 
             // Grid records need UnicastId for communication
@@ -176,8 +176,8 @@ namespace IngameScript
         /// <returns></returns>
         bool IsRecordStale(AlmanacRecord record)
         {
-            // Waypoints don't expire
-            if (record.EntityType == Literals.Waypoint)
+            // Static destinations don't expire.
+            if (record.EntityType == Literals.Waypoint || record.EntityType == Literals.Planet)
                 return false;
                 
             // Check age for grid records
@@ -298,7 +298,7 @@ namespace IngameScript
 
         /// <summary>
         /// Get a list of records by type.
-        /// Types: grid, waypoint
+        /// Types: grid, waypoint, planet
         /// </summary>
         /// <param name="type"></param>
         /// <returns></returns>

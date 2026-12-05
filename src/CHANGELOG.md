@@ -4,6 +4,7 @@
 
 ### Added
 
+- Almanac `planet` records use the existing centre position and safe-radius fields (gravity well), serialize like other local records, and do not expire. 
 - `Configuration.Parse(text)` parses configuration text and returns `null` if it is not valid. `Configuration.Section(ini, section)` returns a section's keys and values in order. Modules should read INI through these rather than creating their own `MyIni`; see the README, "Reading Configuration". All of Core's section reads (variables, commands, hooks, predicates, rules, surfaces, channels) now use them.
 - `BaseModule.FindOwner(registry, name)` returns the first construct script whose registered names include `name`, or 0.
 
